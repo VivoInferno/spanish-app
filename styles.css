@@ -273,3 +273,12 @@ footer.has-vmic .btn{padding:14px 10px;font-size:16px;white-space:nowrap}
 .focus-title b{color:var(--accent)}
 .focus-head .rule-btn{flex:0 0 auto}
 .focus-line{margin-top:6px;font-size:15px;line-height:1.4;color:var(--fg)}
+
+/* v9.9 cloud sync */
+#syncBox .set input[type=password], #syncBox .set input[type=url]{flex:1;min-width:0;margin-right:8px;font-size:16px;padding:8px 10px;border:1px solid var(--line,#d6d3d1);border-radius:10px}
+.sync-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle;background:#a8a29e}
+.sync-dot.ok{background:#16a34a}.sync-dot.err{background:#dc2626}.sync-dot.busy{background:#f59e0b}
+.sync-err{color:#b91c1c}
+.sync-adv{margin-top:6px}.sync-adv summary{cursor:pointer}
+.sync-intro{margin-top:18px;padding:12px 14px;border:1px solid var(--line,#d6d3d1);border-radius:14px}
+.sync-intro .set input{flex:1;min-width:0;margin-right:8px;font-size:16px;padding:8px 10px;border:1px solid var(--line,#d6d3d1);border-radius:10px}

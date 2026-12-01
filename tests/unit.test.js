@@ -636,4 +636,102 @@ t('v9.8 every dictation item (sentence or its short dict chunk, and every word) 
   });
   assert.ok(short >= 100, short + ' short variants');
 });
+
+// ---- v9.9 cloud sync: three-way merge (sync.js), offline-first, never loses progress ----
+{
+  const Sync = require('../sync.js');
+  const fx = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/v7-export.json'), 'utf8'));
+  const cl = x => JSON.parse(JSON.stringify(x));
+  const D = 86400000, T0 = Date.UTC(2026, 11, 1, 18);
+  const base0 = () => ({ v: 1, schema: 5, mod: T0, created: T0 - 90 * D, placementDone: true, sessions: 10,
+    items: { 'w:a': { s: 3, d: 5, reps: 2, lapses: 0, last: T0 - 2 * D, due: T0 + D }, 'w:b': { s: 10, d: 4, reps: 4, lapses: 1, last: T0 - 5 * D, due: T0 + 5 * D }, 'w:c': { s: 1, d: 6, reps: 1, lapses: 0, last: T0 - D, due: T0 } },
+    pstats: { se_le: { seen: 10, correct: 7 } }, recent: {}, parked: { poesia: { at: T0 - 9 * D } }, parkedDefaults: { poesia: true }, rulesSeen: {}, pace: {}, focusLog: ['se_le'], wordPractice: { u1: 1 },
+    path: { done: { u1: [true, false, false, false] }, tests: {}, testedOut: {} }, daily: { '2026-12-01': { ms: 60000, sessions: 1 } }, streak: { count: 1110, lastDay: '2026-11-30' },
+    hidden: [], settings: { rate: 0.9, sound: true, voice: 'Mónica', voice2: '' }, listenPauseUntil: 0, speakPauseUntil: 0 });
+  t('v9.9 sync: a card reviewed on both devices keeps the latest review; one changed on one side takes that side', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    l.items['w:a'] = Object.assign({}, b.items['w:a'], { reps: 3, last: T0 - 1000, s: 9 });   // phone reviewed later
+    r.items['w:a'] = Object.assign({}, b.items['w:a'], { reps: 3, last: T0 - 9000, s: 2 });   // computer reviewed earlier
+    r.items['w:b'] = Object.assign({}, b.items['w:b'], { reps: 5, last: T0 - 500, s: 30 });   // only the computer
+    const m = Sync.merge(b, l, r);
+    assert.equal(m.items['w:a'].s, 9); assert.equal(m.items['w:b'].s, 30); assert.deepEqual(m.items['w:c'], b.items['w:c']);
+  });
+  t('v9.9 sync: new cards from both sides are kept (union); a card deleted on one side stays deleted unless the other changed it', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    l.items['w:new1'] = { s: 1, reps: 1, last: T0 }; r.items['w:new2'] = { s: 1, reps: 1, last: T0 };
+    delete l.items['w:c'];                                   // undo "hide" with no earlier card → deleted on the phone
+    delete r.items['w:b']; l.items['w:b'] = Object.assign({}, b.items['w:b'], { reps: 9, last: T0 }); // deleted there, reviewed here → kept
+    const m = Sync.merge(b, l, r);
+    assert.ok(m.items['w:new1'] && m.items['w:new2'] && m.items['w:a']); assert.equal(m.items['w:c'], undefined); assert.equal(m.items['w:b'].reps, 9);
+  });
+  t('v9.9 sync: Undo hide restores the earlier card even though the hidden copy has a newer review time', () => {
+    const b = base0(); b.items['w:a'] = { s: 120, d: 3, reps: 3, lapses: 0, last: T0, due: T0 + 300 * D, known: true }; b.hidden = [{ id: 'w:a', kind: 'easy', at: T0 }];
+    const l = cl(b), r = cl(b); l.items['w:a'] = { s: 3, d: 5, reps: 2, lapses: 0, last: T0 - 2 * D, due: T0 + D }; l.hidden = [];
+    const m = Sync.merge(b, l, r); assert.equal(m.items['w:a'].known, undefined); assert.equal(m.items['w:a'].s, 3); assert.deepEqual(m.hidden, []);
+  });
+  t('v9.9 sync: hidden / not-a-priority words: union with timestamps, newest first, Unpark and Unhide propagate', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    l.parked.carro = { at: T0 - 100 }; l.hidden = [{ id: 'carro', kind: 'park', at: T0 - 100 }];
+    r.parked.llave = { at: T0 - 50 }; r.hidden = [{ id: 'llave', kind: 'park', at: T0 - 50 }];
+    delete r.parked.poesia;                                   // unparked on the computer
+    const m = Sync.merge(b, l, r);
+    assert.deepEqual(Object.keys(m.parked).sort(), ['carro', 'llave']); assert.deepEqual(m.hidden.map(h => h.id), ['llave', 'carro']);
+    const many = Array.from({ length: 40 }, (_, i) => ({ id: 'w:x' + i, kind: 'easy', at: T0 + i }));
+    assert.equal(Sync.mergeHidden(null, many.slice(0, 25), many.slice(15)).length, 30);
+  });
+  t('v9.9 sync: minutes and lessons done on both devices the same day add up; first sync (no base) takes the larger', () => {
+    const b = base0(), l = cl(b), r = cl(b), k = '2026-12-01';
+    l.daily[k] = { ms: 60000 + 600000, sessions: 3, goal: true, goalAt: T0 + 5 }; r.daily[k] = { ms: 60000 + 480000, sessions: 2 };
+    r.pstats.se_le = { seen: 14, correct: 10 }; l.pstats.se_le = { seen: 12, correct: 9 }; l.sessions = 12; r.sessions = 11;
+    const m = Sync.merge(b, l, r);
+    assert.equal(m.daily[k].ms, 60000 + 600000 + 480000); assert.equal(m.daily[k].sessions, 4); assert.equal(m.daily[k].goal, true);
+    assert.deepEqual([m.pstats.se_le.seen, m.pstats.se_le.correct], [16, 12]); assert.equal(m.sessions, 13);
+    const f = Sync.merge(null, l, r); assert.equal(f.daily[k].ms, 660000); assert.equal(f.sessions, 12);
+  });
+  t('v9.9 sync: streak = the later day, then the higher count; a newer manual Edit streak wins', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    l.streak = { count: 1111, lastDay: '2026-12-01' }; r.streak = { count: 1110, lastDay: '2026-11-30', x: 1 };
+    assert.deepEqual(Sync.merge(b, l, r).streak, l.streak);
+    r.streak = { count: 1115, lastDay: '2026-12-01' }; assert.equal(Sync.merge(b, l, r).streak.count, 1115);
+    r.streak = { count: 5, lastDay: '2026-11-30', edited: T0 }; assert.equal(Sync.merge(b, l, r).streak.count, 5);
+  });
+  t('v9.9 sync: unit / stone progress only moves forward (stones OR-ed, best test score kept)', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    l.path.done.u1 = [true, true, false, false]; r.path.done.u1 = [true, false, true, false]; r.path.done.u2 = [true, false, false, false];
+    l.path.tests.u1 = { best: 12, attempts: 1, total: 15 }; r.path.tests.u1 = { best: 14, attempts: 2, total: 15 }; r.wordPractice.u2 = T0;
+    const m = Sync.merge(b, l, r);
+    assert.deepEqual(m.path.done.u1, [true, true, true, false]); assert.ok(m.path.done.u2[0]); assert.equal(m.path.tests.u1.best, 14); assert.equal(m.wordPractice.u2, T0);
+  });
+  t('v9.9 sync: device voices and the listen / speak pauses stay on their device; shared settings follow the side that changed', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    r.settings.voice = 'Microsoft Sabina'; r.settings.rate = 1.1; r.listenPauseUntil = T0 + 1e5; l.speakPauseUntil = 0;
+    const m = Sync.merge(b, l, r);
+    assert.equal(m.settings.voice, 'Mónica'); assert.equal(m.settings.rate, 1.1); assert.equal(m.listenPauseUntil, 0);
+  });
+  t('v9.9 sync: a new computer (empty, never synced) picks up the phone\'s progress without asking for placement again', () => {
+    const phone = Object.assign(cl(fx), { schema: 5, mod: T0 }), pc = { v: 1, schema: 5, mod: T0 + 1, created: T0, placementDone: false, items: {}, pstats: {}, recent: {}, parked: {}, parkedDefaults: {}, path: { done: {}, tests: {}, testedOut: {} }, daily: {}, streak: { count: 1090, lastDay: '2026-11-11', seeded: true }, hidden: [], settings: { rate: 0.9, voice: '' } };
+    const m = Sync.merge(null, pc, phone);
+    assert.deepEqual(m.items, phone.items); assert.deepEqual(m.path.done, phone.path.done); assert.equal(m.placementDone, true);
+    assert.ok(m.created <= phone.created); assert.ok((m.streak.lastDay || '') >= (phone.streak.lastDay || ''));
+  });
+  t('v9.9 sync: merge is lossless, idempotent and the same from either side (bar device-only fields)', () => {
+    const b = base0(), l = cl(b), r = cl(b);
+    l.items['w:z1'] = { s: 2, reps: 1, last: T0 + 1 }; r.items['w:z2'] = { s: 2, reps: 1, last: T0 + 2 }; l.items['w:a'].last = T0 + 3; l.items['w:a'].reps = 3; r.items['w:b'].last = T0 + 4; r.items['w:b'].reps = 5;
+    const m1 = Sync.merge(b, l, r), m2 = Sync.merge(b, r, l);
+    assert.deepEqual(m1.items, m2.items); assert.deepEqual(m1.parked, m2.parked); assert.deepEqual(m1.daily, m2.daily); assert.deepEqual(m1.path, m2.path);
+    for (const id of new Set([...Object.keys(l.items), ...Object.keys(r.items)])) assert.ok(m1.items[id], 'lost ' + id);
+    assert.deepEqual(Sync.merge(m1, m1, m1), m1); assert.deepEqual(Sync.merge(m1, m1, cl(m1)).items, m1.items);
+    assert.deepEqual(Sync.merge(b, l, null), l); // no cloud copy yet → local unchanged
+  });
+  t('v9.9 sync: Words rows get a readable status', () => {
+    assert.equal(Sync.wordStatus(null, null, T0), 'New'); assert.equal(Sync.wordStatus({ reps: 2, s: 3 }, { at: 1 }, T0), 'Not a priority');
+    assert.equal(Sync.wordStatus({ reps: 3, s: 120, known: true }, null, T0), 'Hidden'); assert.equal(Sync.wordStatus({ reps: 6, s: 40 }, null, T0), 'Known');
+    assert.equal(Sync.wordStatus({ reps: 3, s: 2, lapses: 2, due: T0 + D }, null, T0), 'Weak'); assert.equal(Sync.wordStatus({ reps: 2, s: 4, due: T0 + D }, null, T0), 'Learning');
+  });
+  t('v9.9 no Airtable token, base secret or passcode hash in any client file', () => {
+    const fs = require('fs'), path = require('path');
+    ['app.js', 'sync.js', 'index.html', 'sw.js'].forEach(f => { const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); assert.ok(!/\bpat[A-Za-z0-9]{10,}\.[a-f0-9]{20,}/.test(s) && !/AIRTABLE_TOKEN|api\.airtable\.com/.test(s), f); });
+  });
+}
+
 console.log(`\n${n} tests passed`);

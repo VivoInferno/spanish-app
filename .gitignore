@@ -1,3 +1,6 @@
 screens/
 *.log
 __pycache__/
+relay/node_modules/
+relay/.wrangler/
+relay/.dev.vars

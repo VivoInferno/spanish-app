@@ -34,7 +34,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.8' and s['items'] == V97['items'] and s['path'] == V97['path'] and s['wordPractice'] == V97['wordPractice'] and s['daily'] == V97['daily'],
+        check(await pg.evaluate("__app.version") == 'v9.9' and s['items'] == V97['items'] and s['path'] == V97['path'] and s['wordPractice'] == V97['wordPractice'] and s['daily'] == V97['daily'],
               'v9.7 data → v9.8 losslessly (items, path, word practice, daily)')
 
         # ---------- 1. every dictation item, every unit ----------

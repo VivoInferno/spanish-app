@@ -1,0 +1,13 @@
+# Cloudflare Worker for the Spanish app's cloud sync. Deploy: see relay/README.md
+name = "spanish-sync"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+AIRTABLE_BASE = "appu2MMK9OQHl0CPZ"      # Airtable base "Spanish App Progress"
+STATE_TABLE = "tblgd9S9o6DFCooUV"        # raw state chunks
+WORDS_TABLE = "tbls4ZyRkf8Lxgh5Y"        # readable word rows
+ALLOWED_ORIGINS = "https://vivoinferno.github.io"
+
+# Secrets (never in this file): wrangler secret put AIRTABLE_TOKEN / wrangler secret put SYNC_KEY_HASH

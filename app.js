@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.8'; // keep in sync with CACHE in sw.js (espanol-v9-8)
+  const APP_VERSION = 'v9.9'; // keep in sync with CACHE in sw.js (espanol-v9-9)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -66,6 +66,8 @@
     s.wordPractice = raw.wordPractice && typeof raw.wordPractice === 'object' ? raw.wordPractice : {};
     if (!raw.wpMigrated) { Object.entries(s.path.done || {}).forEach(([uid, d]) => { if (Array.isArray(d) && d[0] && !s.wordPractice[uid]) s.wordPractice[uid] = 1; }); }
     s.wpMigrated = 1;
+    // v9.9: mod (ms, last local change) is an optional addition for cloud sync; schema stays 5
+    s.mod = +raw.mod || 0;
     s.schema = 5;
     return s;
   }
@@ -101,7 +103,8 @@
       if (out) { STONES.forEach(t => setStone(u.id, t.s, true)); S.path.testedOut[u.id] = true; }
     });
   }
-  const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+  // v9.9: mod = when this device last changed anything (cloud sync uses it only to break ties between two edited copies)
+  const save = () => { S.mod = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); };
   async function persist() { try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* ignore */ } }
 
   // ---------- helpers ----------
@@ -256,6 +259,7 @@
     const k = todayKey(), e = S.daily[k] = S.daily[k] || { ms: 0, sessions: 0 };
     e.sessions = (e.sessions || 0) + 1;
     S.streak = Daily.complete(S.streak, k);
+    if (window.Sync) Sync.soon('lesson', 2500); // v9.9: cloud copy after every finished lesson (waits until the lesson screen is closed)
   }
   function checkGoal() {
     const k = todayKey(), e = S.daily[k];
@@ -1470,9 +1474,15 @@
   function renderPlacementIntro() {
     app.innerHTML = `<main class="card intro"><h1>Placement</h1>
       <p>${placementQueue().length} quick items, about 6 minutes. Units whose grammar and words you already handle are marked done on the path; what you miss becomes review.</p>
-      <p class="muted">Accents are optional when typing — you'll be shown the correct form. Tap “I don't know” instead of guessing.</p></main>
+      <p class="muted">Accents are optional when typing — you'll be shown the correct form. Tap “I don't know” instead of guessing.</p>
+      ${Sync.configured && !Sync.connected ? `<div class="sync-intro" id="placeSync"><p><b>☁️ Already using the app on another device?</b> Enter your sync passcode to bring your progress here instead.</p>
+      <div class="set"><input id="syncKey" type="password" autocomplete="current-password" placeholder="Sync passcode"><button class="btn secondary slim" id="syncConnect" type="button">Connect</button></div><p class="small" id="syncMsg" aria-live="polite"></p></div>` : ''}</main>
       <footer><button class="btn primary" id="go">Start placement</button></footer>`;
     document.getElementById('go').onclick = () => { persist(); startRun(placementQueue(), 'placement'); };
+    const sc = document.getElementById('syncConnect'); // v9.9: a new computer picks up the phone's progress before any placement
+    if (sc) { sc.onclick = async () => { const m = document.getElementById('syncMsg'); sc.disabled = true; m.textContent = 'Connecting…'; const r = await Sync.connect(document.getElementById('syncKey').value);
+      if (!r.ok) { sc.disabled = false; m.textContent = r.error; m.className = 'small sync-err'; return; } renderHome(); setTimeout(() => toast('Cloud sync is on'), 50); };
+      document.getElementById('syncKey').onkeydown = e => { if (e.key === 'Enter') sc.click(); }; }
   }
   function finishPlacement() {
     const now = Date.now(), byId = {};
@@ -1611,13 +1621,14 @@
       <div class="set">Edit streak <span class="row-inline"><input id="streakIn" type="number" inputmode="numeric" min="0" step="1" value="${Daily.current(S.streak, todayKey()).count}"><button class="btn secondary slim" id="streakSave">Save</button></span></div>
       <p class="muted small">Use this only to correct the number. Today counts once you finish a lesson.</p>
       ${voiceSettingsHtml()}
+      ${syncSettingsHtml()}
       <h3>Backup</h3>
       <div class="row wrap"><button class="btn secondary" id="exp">Export progress</button><button class="btn secondary" id="copy">Copy to clipboard</button><label class="btn secondary">Import file<input id="imp" type="file" accept="application/json,.json" hidden></label></div>
       <textarea id="paste" placeholder="…or paste a backup here and tap Import pasted" rows="2"></textarea>
       <div class="row wrap"><button class="btn secondary" id="impPaste">Import pasted</button><button class="btn secondary" id="replace">Retake placement</button><button class="btn danger" id="reset">Reset everything</button></div>
       <p class="muted small">App ${APP_VERSION} · Content v${C.version} · ${C.units.length} units · ${IDX.wordOrder.length} words · ${Object.keys(C.patterns).length} patterns</p>
       </main><div id="toast" class="toast"></div>`;
-    bindSpeak(); bindVoiceSettings();
+    bindSpeak(); bindVoiceSettings(); bindSyncSettings();
     document.getElementById('back').onclick = () => renderHome();
     app.querySelectorAll('.unpark').forEach(b => b.onclick = () => { unpark(b.dataset.id); renderProgress(); });
     app.querySelectorAll('.unhide').forEach(b => b.onclick = () => { const h = rh[+b.dataset.k]; if (h) { undoHide(h); renderProgress(); toast(`${hiddenLabel(h.id)} is back in rotation`); } });
@@ -1638,7 +1649,11 @@
     document.getElementById('imp').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importBackup); };
     document.getElementById('impPaste').onclick = () => importBackup(document.getElementById('paste').value);
     document.getElementById('replace').onclick = () => { if (confirm('Retake placement? Learned words and path progress are kept; grammar patterns get re-rated.')) { S.placementDone = false; save(); renderHome(); } };
-    document.getElementById('reset').onclick = () => { if (confirm('Erase all progress on this phone? Export first if you want a backup.')) { S = defaults(); save(); renderHome(); } };
+    document.getElementById('reset').onclick = () => {
+      const cloud = Sync.connected;
+      if (!confirm(cloud ? 'Erase all progress on this device AND in your cloud copy (your other devices too)? Export first if you want a backup.' : 'Erase all progress on this phone? Export first if you want a backup.')) return;
+      S = defaults(); save(); if (cloud) { Sync.forget(); Sync.replaceCloud(); } renderHome();
+    };
   }
   // v9: Voices = Natural (recorded, default) or Device. Device pickers (v8/v8.1) choose the Web Speech voices, which also cover
   // anything not recorded. "Automatic" = best installed (Angélica if exposed, then Mónica, then Paulina); saved by voiceURI.
@@ -1869,6 +1884,74 @@
     });
   }
 
+
+  // ---------- v9.9 cloud sync (sync.js + relay/): same progress on the iPhone and the computer ----------
+  // Local storage stays the source of truth; a sync round merges the cloud copy in (never a blind overwrite) and only runs
+  // between lessons, so a lesson in progress is never changed under you. Device voices and the listen / speak pauses stay local.
+  function syncWords(st) { // readable rows for the Airtable Words table: every course word you've studied or parked
+    const out = [], now = Date.now();
+    IDX.wordOrder.forEach(id => {
+      const c = st.items[wid(id)], pk = st.parked[id]; if (!c && !pk) return;
+      const w = IDX.words[id], u = C.units[w.unitIdx];
+      out.push({ id: wid(id), word: w.es, meaning: w.en, unit: u ? u.title : '', status: Sync.wordStatus(c, pk, now), s: c ? c.s : null, d: c ? c.d : null, due: c ? c.due : null, last: c ? c.last : null, reps: c ? c.reps : 0, lapses: c ? c.lapses : 0 });
+    });
+    return out;
+  }
+  function initSync() {
+    Sync.init({
+      version: APP_VERSION,
+      get: () => JSON.parse(JSON.stringify(S)),
+      canApply: () => !inSession(),
+      set: merged => {
+        const keepDev = { listenPauseUntil: S.listenPauseUntil, speakPauseUntil: S.speakPauseUntil };
+        S = normalize(Object.assign(merged, keepDev)); delete S.needsPathMigration; applyStartParked();
+        localStorage.setItem(KEY, JSON.stringify(S)); FX.applyClasses(); // no mod bump: merging isn't a new local edit
+        if (inSession()) return;
+        if (app.querySelector('#syncBox')) renderProgress(); else if (document.getElementById('daybar') || app.querySelector('main.intro')) renderHome();
+      },
+      words: st => syncWords(st)
+    });
+    Sync.onChange(st => { const el = document.getElementById('syncStatus'); if (el) el.innerHTML = syncStatusHtml(st); });
+  }
+  function fmtClock(t) { const d = new Date(t); return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  function syncStatusHtml(st) {
+    if (st.busy) return '<span class="sync-dot busy"></span> Syncing…';
+    const when = st.lastSync ? `Last synced ${agoText(st.lastSync)} <span class="muted">(${esc(fmtClock(st.lastSync))})</span>` : 'Not synced yet';
+    const err = st.lastError === 'offline' ? ' · <span class="muted">offline, will sync when you’re back online</span>'
+      : st.lastError === 'wrong passcode' ? ' · <span class="sync-err">passcode no longer accepted, turn sync off and on again</span>'
+      : st.lastError ? ` · <span class="sync-err">last try failed (${esc(st.lastError)}), will retry</span>` : '';
+    return `<span class="sync-dot ${st.lastError ? 'err' : 'ok'}"></span> ${when}${err}`;
+  }
+  function syncSettingsHtml() {
+    const st = Sync.status();
+    const adv = `<details class="sync-adv"><summary class="muted small">Advanced</summary><label class="set small">Relay address <input id="syncUrl" type="url" placeholder="https://…workers.dev" value="${esc(st.url || '')}"></label><button class="btn secondary slim" id="syncUrlSave" type="button">Save address</button></details>`;
+    let body;
+    if (!st.configured) body = `<p class="muted small">Not set up yet. Your progress is saved on this device; use Backup below to move it by hand.</p>${adv}`;
+    else if (!st.connected) body = `<p class="muted small">Keep the same progress on your iPhone and your computer. Enter your sync passcode once on each device.</p>
+      <div class="set"><input id="syncKey" type="password" autocomplete="current-password" placeholder="Sync passcode"><button class="btn primary slim" id="syncConnect" type="button">Connect</button></div><p class="small" id="syncMsg" aria-live="polite"></p>${adv}`;
+    else body = `<p class="small" id="syncStatus" aria-live="polite">${syncStatusHtml(st)}</p><p class="muted small">Syncs when you open the app, after every lesson and when you leave. Works offline and catches up later.</p>
+      <div class="row wrap"><button class="btn secondary" id="syncNow" type="button">Sync now</button><button class="btn secondary" id="syncOff" type="button">Turn off on this device</button>${st.hasBackup ? '<button class="btn secondary" id="syncBackup" type="button">Pre-sync backup</button>' : ''}</div>${adv}`;
+    return `<h3>☁️ Cloud sync</h3><div id="syncBox">${body}</div>`;
+  }
+  function bindSyncSettings() {
+    const $ = id => document.getElementById(id);
+    if ($('syncUrlSave')) $('syncUrlSave').onclick = () => { Sync.setUrl($('syncUrl').value); renderProgress(); toast('Relay address saved'); };
+    if ($('syncConnect')) $('syncConnect').onclick = async () => {
+      const b = $('syncConnect'), m = $('syncMsg'); b.disabled = true; m.textContent = 'Connecting…';
+      const r = await Sync.connect($('syncKey').value);
+      if (!r.ok) { b.disabled = false; m.textContent = r.error; m.className = 'small sync-err'; return; }
+      renderProgress(); toast('Cloud sync is on');
+    };
+    if ($('syncKey')) $('syncKey').onkeydown = e => { if (e.key === 'Enter') $('syncConnect').click(); };
+    if ($('syncNow')) $('syncNow').onclick = async () => { const ok = await Sync.now('manual'); toast(ok ? 'Synced' : 'Couldn’t sync right now'); };
+    if ($('syncOff')) $('syncOff').onclick = () => { if (!confirm('Turn cloud sync off on this device? Your progress stays here and in the cloud.')) return; Sync.disconnect(); renderProgress(); };
+    if ($('syncBackup')) $('syncBackup').onclick = () => {
+      const bk = Sync.backup(); if (!bk) return;
+      const blob = new Blob([JSON.stringify(Object.assign({ exportedAt: new Date(bk.at).toISOString(), app: 'spanish-app', appVersion: APP_VERSION, presync: true }, bk.state), null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'spanish-progress-before-sync.json'; document.body.appendChild(a); a.click(); a.remove();
+    };
+  }
+
   // ---------- boot ----------
   function initNoZoom() { // iOS: no double-tap zoom, no pinch-zoom; a quick second tap on the same control is dropped
     document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
@@ -1889,6 +1972,8 @@
     catch (e) { app.innerHTML = '<main class="card"><p>Could not load lessons. Open once with internet to install them.</p></main>'; return; }
     buildIndex(); Check.setKnown(Check.knownFromContent(C)); Check.setSynonyms(C.synonyms); migratePath(); applyStartParked();
     initVoices();
+    initSync();
+    if (Sync.connected) await Promise.race([Sync.now('open'), new Promise(r => setTimeout(r, 3000))]); // v9.9: open on the latest progress
     await initRecorded();
     renderHome();
   }
@@ -1915,6 +2000,7 @@
     introQueue: u => introQueue(C.units[IDX.unitIdx[u]]), wordPracticeQueue: u => wordPracticeQueue(C.units[IDX.unitIdx[u]]), stoneDone: (u, i) => stoneDone(u, i), STONES: STONES, withTiles: (w, t) => withTiles(w, t), pickStoryTile: u => pickStoryTile(C.units[IDX.unitIdx[u]].story),
     forceEx: (type, sent) => { if (!run || run.answered) return; run.ruleStep = null; const e = run.queue[run.i] = Object.assign({}, run.queue[run.i], { ex: type }, sent ? { sent } : {}); run.ex = makeExercise(e); renderExercise(e, run.ex); },
     speakPaused: () => speakPaused(), speakOk: () => speakOk(), cantSpeak: () => { const b = document.getElementById('cantSpeak'); if (b) b.click(); }, get voice() { return voice; }, get voice2() { return voice2; }, storyVoice: s => { const v = storyVoice(s); return v && { voice: v.voice && v.voice.name, pitch: v.pitch }; }, pickVoice: () => pickVoice(), gloss: w => gloss(w), pickExercise: (id, rev) => pickExercise(IDX.words[id], rev), unblockSpeech: () => unblockSpeech(), get micFails() { return micFails; }, get recActive() { return !!rec; }, get micOpen() { return micOpen; }, get speechBlocked() { return speechBlocked; }, normalize: raw => normalize(raw), keepFooterVisible: () => keepFooterVisible(), speakables: () => speakables(), speak: (t, slow, spk) => speak(t, slow, spk != null ? storyVoice(spk) : null), unitAudio: u => unitAudio(C.units[IDX.unitIdx[u]]), get recorded() { return useRecorded(); }, recStory: s => storyVoice(s) && storyVoice(s).rec, offlineAudio: () => offlineAudio(),
+    syncWords: () => syncWords(S), get sync() { return Sync.status(); },
     tick: () => tick(), listenPaused: () => listenPaused(), cantListen: () => { const b = document.getElementById('cantListen'); if (b) b.click(); }, todayMinutes: () => Daily.minutesOn(S.daily, todayKey()), streakNow: () => Daily.current(S.streak, todayKey()) };
   boot();
 })();
