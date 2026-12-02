@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.10'; // keep in sync with CACHE in sw.js (espanol-v9-10)
+  const APP_VERSION = 'v9.11'; // keep in sync with CACHE in sw.js (espanol-v9-11)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -145,16 +145,18 @@
   const orderNote = ex => ex.res && ex.res.order && ex.res.result !== 'agree' ? `<div class="muted small spelled also-common">Also common: ${tokenize(ex.res.order)}</div>` : '';
   // wrap Spanish text: every word can be tapped for a hint (v8); tracked vocabulary words can also be long-pressed to park them.
   // Words new to the learner in this lesson get the "new" highlight.
-  function tokenize(text) {
-    let inParen = false;
+  let noNew = false; // v9.11: the correction panel after a miss shows no purple "new word"; the wrong word is highlighted instead
+  function tokenize(text, marks) { // marks: per whitespace-separated word, 'wrong' | 'moved' | 'ok' (v9.11 correction highlight)
+    let inParen = false, wi = -1;
     return text.split(/(\s+)/).map(tok => {
       if (/^\s+$/.test(tok)) return tok;
+      const mk = marks && marks[++wi];
       const wasParen = inParen || tok.startsWith('('); if (tok.startsWith('(')) inParen = true; if (tok.includes(')')) inParen = false;
       const core = tok.replace(/^[¿¡“"(«—]+|[.,;:!?”"»)…—]+$/g, '');
       if (!core || !/\p{L}/u.test(core) || wasParen) return esc(tok); // blanks, numbers-only and English hints in parentheses stay plain
-      const id = IDX.forms[strip(core)], isNew = id && run && run.newIds && run.newIds.has(id);
+      const id = IDX.forms[strip(core)], isNew = !noNew && id && run && run.newIds && run.newIds.has(id);
       const pre = esc(tok.slice(0, tok.indexOf(core))), post = esc(tok.slice(tok.indexOf(core) + core.length));
-      return pre + `<span class="tok${id ? ' w' : ''}${isNew ? ' new' : ''}"${id ? ` data-w="${id}"` : ''} data-g="${esc(core)}">${esc(core)}</span>` + post;
+      return pre + `<span class="tok${id ? ' w' : ''}${isNew ? ' new' : ''}${mk === 'wrong' ? ' wrongw' : mk === 'moved' ? ' movedw' : ''}"${id ? ` data-w="${id}"` : ''} data-g="${esc(core)}">${esc(core)}</span>` + post;
     }).join('');
   }
   // v9: the Spanish word cores tokenize() makes tappable (tap = hear the word), for the audio generator
@@ -466,6 +468,11 @@
 
   // ---------- exercises ----------
   function makeExercise(entry) {
+    if (entry.snap) { // v9.11: the missed drill again, same sentence, tiles reshuffled, right words prefilled
+      const ex = Object.assign({}, entry.snap); if (ex.kind === 'build') ex.tiles = shuffle(ex.tiles.slice());
+      if (entry.keep) ex.prefill = entry.keep;
+      return ex;
+    }
     if (entry.id.startsWith('p:')) {
       const p = entry.id.slice(2), pat = IDX.patterns[p];
       const pacedRun = run && run.mode !== 'placement' && run.mode !== 'test' && (S.pace[p] || 0) > 0 && entry.ex == null;
@@ -617,9 +624,10 @@
       [...lineEls.keys()].forEach(j => { if (!ex.order.includes(j)) { lineEls.get(j).remove(); lineEls.delete(j); } });
       ex.order.forEach(j => {
         let el = lineEls.get(j);
-        if (!el) { el = document.createElement('button'); el.className = 'tile in'; el.type = 'button'; el.dataset.k = j; el.textContent = ex.tiles[j]; const b = bankEl(j); if (b && b.dataset.lp != null) el.dataset.lp = b.dataset.lp; lineEls.set(j, el); }
+        if (!el) { el = document.createElement('button'); el.className = 'tile in'; el.type = 'button'; el.dataset.k = j; el.textContent = ex.tiles[j]; const b = bankEl(j); if (b && b.dataset.lp != null) el.dataset.lp = b.dataset.lp; if (ex.locked && ex.locked.has(j)) el.classList.add('locked'); lineEls.set(j, el); }
         if (line.lastElementChild !== el || el.parentNode !== line) line.appendChild(el);
       });
+      layoutSlots();
       tiles.querySelectorAll('.tile').forEach(t => { const j = +t.dataset.k; t.classList.toggle('used', ex.order.includes(j)); t.classList.toggle('landing', ghosts.has(j)); });
       if (!anim) return;
       lineEls.forEach((el, j) => { const f = j === k && adding ? src : first.get(j); if (f) glide(el, f); }); // LAST → INVERT → PLAY
@@ -632,16 +640,50 @@
         a.onfinish = () => { if (ghosts.get(k) === gh) { ghosts.delete(k); home.classList.remove('landing'); } gh.remove(); };
       }
     };
-    tiles.onclick = e => { const t = e.target.closest('.tile'); if (!t || isLocked() || ex.order.includes(+t.dataset.k)) return; ex.order.push(+t.dataset.k); sync(+t.dataset.k, true); };
-    line.onclick = e => { const t = e.target.closest('.tile'); if (!t || isLocked() || !ex.order.includes(+t.dataset.k)) return; ex.order = ex.order.filter(k => k !== +t.dataset.k); sync(+t.dataset.k, false); };
+    // v9.11 retry: the words he had right are already in the line (locked); the rest are blanks (tap a blank to choose it, otherwise
+    // the first one). ex.slots[i] = tile index or null; ex.order is always the filled slots in order, so reading / checking is unchanged.
+    const slotEls = [];
+    const layoutSlots = () => {
+      if (!ex.slots) return;
+      slotEls.forEach((el, i) => { if (ex.slots[i] != null && el.parentNode === line) el.remove(); else el.classList.toggle('active', ex.active === i); });
+      const want = ex.slots.map((k, i) => k != null ? lineEls.get(k) : slotEls[i]).filter(Boolean);
+      if (line.children.length !== want.length || want.some((el, n) => line.children[n] !== el)) want.forEach(el => line.appendChild(el));
+    };
+    const put = k => {
+      if (!ex.slots) { ex.order.push(k); return true; }
+      const i = ex.active != null && ex.slots[ex.active] == null ? ex.active : ex.slots.indexOf(null); if (i < 0) return false;
+      ex.slots[i] = k; ex.active = null; ex.order = ex.slots.filter(x => x != null); return true;
+    };
+    const take = k => { if (!ex.slots) { ex.order = ex.order.filter(j => j !== k); return; } const i = ex.slots.indexOf(k); if (i >= 0) ex.slots[i] = null; ex.order = ex.slots.filter(x => x != null); };
+    tiles.onclick = e => { const t = e.target.closest('.tile'); if (!t || isLocked() || ex.order.includes(+t.dataset.k)) return; if (!put(+t.dataset.k)) return; sync(+t.dataset.k, true); };
+    line.onclick = e => {
+      if (isLocked()) return;
+      const s = e.target.closest('.slot'); if (s) { ex.active = ex.active === +s.dataset.i ? null : +s.dataset.i; layoutSlots(); return; }
+      const t = e.target.closest('.tile'); if (!t || !ex.order.includes(+t.dataset.k) || (ex.locked && ex.locked.has(+t.dataset.k))) return;
+      take(+t.dataset.k); sync(+t.dataset.k, false);
+    };
+    if (ex.prefill) { // lock the tiles for the words he had right; blanks for the rest
+      const pf = ex.prefill, norm = x => strip(Check.clean(x)), used = new Set(), slots = [];
+      pf.target.forEach((w, i) => tileTokens(w).forEach(tok => {
+        let k = null; if (pf.tstate[i] === 'ok') { const j = ex.tiles.findIndex((x, n) => !used.has(n) && norm(x) === norm(tok)); if (j >= 0) { used.add(j); k = j; } }
+        slots.push(k);
+      }));
+      if (slots.some(k => k != null) && slots.some(k => k == null)) {
+        ex.slots = slots; ex.locked = new Set(slots.filter(k => k != null)); ex.active = null; ex.order = slots.filter(k => k != null);
+        slots.forEach((k, i) => { if (k == null) { const s = document.createElement('button'); s.type = 'button'; s.className = 'slot'; s.dataset.i = i; s.setAttribute('aria-label', 'Blank'); slotEls[i] = s; } });
+        const n = slots.filter(k => k == null).length;
+        line.insertAdjacentHTML('beforebegin', `<p class="retry-note" id="retryNote">✓ The other words are already right. Fill in the ${n > 1 ? n + ' blanks' : 'blank'}.</p>`);
+        sync(null, true);
+      } else ex.prefill = null;
+    }
     const read = () => { if (!ex.order.length) return null; const v = ex.order.map(k => ex.tiles[k]).join(' '); const full = Check.checkOrder(v, ex.answers, { lang: ex.opts.lang, typo: false }, ex.orders), res = full.result; return { v, res, full, ok: res === 'exact' || res === 'accent' || res === 'agree' }; }; // v9.6: other valid word orders count // v9.5: agreement slips count
     // v9.5 voice build: clear the answer, then glide the matched tiles in one after another (same FLIP glide as a tap)
     let placeT = [];
     read.place = ks => {
       placeT.forEach(clearTimeout); placeT = [];
       if (isLocked()) return;
-      [...ex.order].reverse().forEach(k => { ex.order = ex.order.filter(j => j !== k); sync(k, false); });
-      ks.forEach((k, n) => placeT.push(setTimeout(() => { if (isLocked() || ex.order.includes(k)) return; ex.order.push(k); sync(k, true); }, 60 + n * 90)));
+      [...ex.order].reverse().forEach(k => { if (ex.locked && ex.locked.has(k)) return; take(k); sync(k, false); });
+      ks.filter(k => !(ex.locked && ex.locked.has(k))).forEach((k, n) => placeT.push(setTimeout(() => { if (isLocked() || ex.order.includes(k)) return; if (put(k)) sync(k, true); }, 60 + n * 90)));
     };
     return read;
   }
@@ -685,9 +727,19 @@
   }
   const runFrac = () => { const c = runCounts(); return c.n ? c.done / c.n : 0; };
   // the missed drill goes to the back: same item (same word / same grammar sentence), new shuffle, practice only for SRS
-  function cycleBack(entry, ex) {
+  // v9.11 Duolingo-style retry: a missed sentence-build / typing drill comes back as the SAME drill (new tile shuffle) with the
+  // words he had right already in place; he only redoes the one or two he got wrong. `keep` = the diff of his answer.
+  const RUNTIME = ['order', 'res', 'matched', 'heard', 'voiceHeard', 'flipped', 'prefill', 'slots', 'locked', 'active', 'tries'];
+  function keepFor(ex, diff) {
+    if (!diff || ex.flip || !(ex.kind === 'build' || ex.kind === 'type')) return null;
+    if (diff.target.length < 3 || diff.ok < 1 || diff.bad < 1) return null; // single words / nothing right: redo as before
+    return { text: diff.text, target: diff.target, tstate: diff.tstate };
+  }
+  function cycleBack(entry, ex, diff) {
     const copy = Object.assign({}, entry, { retry: (entry.retry || 0) + 1, practice: true });
-    delete copy.ok;
+    delete copy.ok; delete copy.snap; delete copy.keep;
+    const keep = keepFor(ex, diff);
+    if (keep) { const snap = Object.assign({}, ex); RUNTIME.forEach(k => delete snap[k]); copy.snap = snap; copy.keep = keep; }
     if (ex && ex.item && entry.id.startsWith('p:')) { const ix = IDX.patterns[entry.id.slice(2)].items.indexOf(ex.item); if (ix >= 0) copy.itemIdx = ix; }
     run.queue.push(copy);
   }
@@ -889,7 +941,13 @@
     }
     const inp = document.getElementById('ans'); setTimeout(() => inp.focus(), 50);
     mountAnswerBox(inp, () => { if (run.answered) return advance(); doCheck(); });
-    voiceType(inp, ex.opts.lang, () => run.answered);
+    const pf = typePrefill(ex); // v9.11: the words he had right are already typed in; each wrong / missing one is a ___ to replace
+    if (pf) {
+      inp.value = pf.text; growBox(inp);
+      inp.form.insertAdjacentHTML('beforebegin', `<p class="retry-note" id="retryNote">✓ The other words are already right. Fill in the ${pf.blanks > 1 ? pf.blanks + ' blanks' : 'blank'} (___).</p>`);
+      setTimeout(() => { try { inp.focus(); inp.setSelectionRange(pf.a, pf.b); } catch (e) { /* ignore */ } }, 90);
+    }
+    voiceType(inp, ex.opts.lang, () => run.answered, pf ? pf.text : '');
     const doCheck = () => { stopRec(); const v = inp.value.replace(/[\r\n]+/g, ' '); if (!v.trim()) return; let r = ex.alts ? Check.checkAlt(v, ex.answers, ex.opts, ex.alts) : Check.check(v, ex.answers, ex.opts); if (r.result === 'wrong' && ex.orders && ex.orders.length) r = Check.checkOrder(v, ex.answers, ex.opts, ex.orders); ex.matched = r.result === 'alt' ? null : r.answer; ex.res = r; answer(entry, ex, r.result, v); };
     document.getElementById('f').onsubmit = e => { e.preventDefault(); if (run.answered) return advance(); doCheck(); };
     document.getElementById('check').onclick = () => run.answered ? advance() : doCheck();
@@ -1089,9 +1147,16 @@
       recT.push(setTimeout(idle, tIdle), setTimeout(failed, tCap));
     };
   }
-  function voiceType(inp, lang, locked) { // the words appear in the box as he speaks; he can edit them before Check
+  function typePrefill(ex) {
+    const pf = ex.kind === 'type' && ex.prefill; if (!pf) return null;
+    const parts = pf.target.map((w, i) => pf.tstate[i] === 'ok' ? w : '___'), blanks = parts.filter(x => x === '___').length;
+    if (!blanks || blanks === parts.length) return null;
+    const a = parts.slice(0, parts.indexOf('___')).join(' ').length + (parts.indexOf('___') ? 1 : 0);
+    return { text: parts.join(' '), blanks, a, b: a + 3 };
+  }
+  function voiceType(inp, lang, locked, seed) { // the words appear in the box as he speaks; he can edit them before Check
     if (!document.getElementById('vmic')) return;
-    let base = '', lastVoice = '';
+    let base = '', lastVoice = seed || ''; // (a prefilled retry line is replaced, not added to, by what he says)
     const put = t => { inp.value = oneLine(base + t); growBox(inp); };
     // a second try replaces the first one (unless he edited it); text he typed himself stays and the speech is added after it
     const start = () => { if (h.started) return; h.started = true; const v = inp.value.trim(); base = v && v !== lastVoice ? v + ' ' : ''; };
@@ -1122,6 +1187,11 @@
     // only "close" speech is Hard
     const g = result === 'exact' || result === 'accent' || result === 'typo' || result === 'alt' || result === 'agree' ? 3 : ok ? 2 : 1;
     const isPattern = entry.id.startsWith('p:');
+    // v9.11: which word did he get wrong? (same tolerance as grading) -> highlight in the correction, prefill on the retry
+    let diff = null;
+    if (!ok && given && (ex.kind === 'build' || ex.kind === 'type' || ex.kind === 'speak' || (ex.kind === 'mc' && !ex.pick))) {
+      try { diff = Check.diffWords(given, ex.kind === 'mc' ? [ex.answer] : ex.answers.concat(ex.orders || []), { lang: ex.kind === 'mc' ? 'es' : (ex.opts && ex.opts.lang) || 'es' }); } catch (e) { diff = null; }
+    }
     if (isPattern && ex.paced && run.mode !== 'placement') S.pace[ex.pk] = Math.max(0, (S.pace[ex.pk] || 0) - 1); // v9.4 pacing
     const graded = run.mode !== 'placement' && !entry.practice && !run.firstDone[entry.id];
     if (!entry.key) entry.key = ++keySeq;
@@ -1131,13 +1201,15 @@
       if (graded) { run.firstDone[entry.id] = true; run.prev = S.items[entry.id] ? Object.assign({}, S.items[entry.id]) : undefined; grade(entry.id, g); }
       if (isPattern) pstat(entry.id.slice(2), ok);
       if (run.mode === 'test' && !entry.retry) { run.total++; if (ok) run.score++; else run.misses.push(ex.kind === 'mc' ? ex.reveal.es : (ex.reveal.es || ex.answers[0])); entry.ok = ok; } // first attempts only
-      if (!ok) cycleBack(entry, ex); // v9.5: no extra drills, the same one comes back at the end
+      if (!ok) cycleBack(entry, ex, diff); // v9.5: no extra drills, the same one comes back at the end
       save();
     }
     const fb = document.getElementById('fb');
-    const correctForm = ex.kind === 'mc' ? ex.answer : (ex.matched || ex.answers[0]);
+    noNew = !ok; // no purple "new word" in a correction panel
+    const correctForm = diff && !ok ? diff.text : ex.kind === 'mc' ? ex.answer : (ex.matched || ex.answers[0]);
     const ansEs = ex.kind === 'mc' ? (!ex.pick || !!ex.bubbleEn) : !!(ex.opts && ex.opts.lang === 'es'); // v9.2: Spanish answers get tap hints + long-press
-    const cf = ansEs ? tokenize(correctForm) : esc(correctForm);
+    const marks = diff && !ok ? diff.tstate : null;
+    const cf = ansEs ? tokenize(correctForm, marks) : marks ? correctForm.split(/\s+/).filter(Boolean).map((w, i) => marks[i] === 'wrong' ? `<span class="wrongw">${esc(w)}</span>` : marks[i] === 'moved' ? `<span class="movedw">${esc(w)}</span>` : esc(w)).join(' ') : esc(correctForm);
     const head = result === 'alt' ? `<div class="ok">✓ Correct</div><p class="alt-note"><span aria-hidden="true">ℹ️</span> ${esc((ex.res.note || '').replace(/^Correct! /, ''))}${strip(ex.res.answer) !== strip(given) ? ` <span class="muted">Course word: <b>${esc(ex.res.answer)}</b></span>` : ''}</p>`
       : result === 'close' ? `<div class="ok warn">✓ Close. Full line: <b>${esc(ex.answers[0])}</b>${ex.heard ? `<div class="muted small">Heard: “${esc(ex.heard)}”</div>` : ''}</div>`
       : result === 'exact' ? `<div class="ok">✓ Correct</div>${orderNote(ex)}${alsoWritten(ex, correctForm, given)}`
@@ -1145,9 +1217,10 @@
       : result === 'agree' ? `<div class="ok">✓ Correct</div><div class="muted small spelled natural">Natural: ${cf}</div>${alsoWritten(ex, correctForm, given)}`
       : result === 'typo' ? `<div class="ok typo">✓ Correct, watch the spelling: <b class="fixed">${Check.markFixes(correctForm, ex.res)}</b></div>${alsoWritten(ex, correctForm, given)}`
       : ex.flipped ? `<div class="bad">↻ Flipped: <b>${cf}</b></div>`
-      : `<div class="bad">✗ ${ex.kind === 'mc' ? 'Answer' : 'Correct answer'}: <b>${cf}</b>${ex.kind === 'speak' && ex.heard ? `<div class="muted small">Heard: “${esc(ex.heard)}”</div>` : ''}</div>`;
+      : `<div class="bad">✗ ${ex.kind === 'mc' ? 'Answer' : 'Correct answer'}: <b${marks ? ' class="marked"' : ''}>${cf}</b>${ex.kind === 'speak' && ex.heard ? `<div class="muted small">Heard: “${esc(ex.heard)}”</div>` : ''}</div>`;
     const rv = ex.reveal || {};
     let more = '';
+    if (diff && !ok && diff.gstate.some(s => s !== 'ok')) more += `<div class="yours muted small">You wrote: ${diff.given.map((w, i) => diff.gstate[i] === 'ok' ? esc(w) : `<span class="gw ${diff.gstate[i]}">${esc(w)}</span>`).join(' ')}</div>`;
     if (rv.es && rv.es !== correctForm) more += `<div class="rv-es"${rv.en ? ` data-en="${esc(rv.en)}"` : ''}>${tokenize(rv.es)} <button class="icon speak" data-say="${esc(ex.speakAfter || rv.es)}">🔊</button></div>`;
     else if (ex.speakAfter || rv.es) more += `<div><button class="icon speak" data-say="${esc(ex.speakAfter || rv.es)}">🔊</button></div>`;
     if (rv.en) more += `<div class="muted">${esc(rv.en)}</div>`;
@@ -1155,6 +1228,7 @@
     else if (rv.note && !ok) more += `<p class="note">${esc(rv.note)}</p>`;
     if (rv.ex && !ok) more += `<div class="example" data-en="${esc(rv.ex.en)}"><div>${tokenize(rv.ex.es)}</div><div class="muted">${esc(rv.ex.en)}</div></div>`;
     fb.innerHTML = `<div class="feedback ${ok ? 'good' : 'miss'}">${head}${more}</div>`;
+    noNew = false;
     bindSpeak();
     if (ex.kind === 'build') setTimeout(() => { try { fb.scrollIntoView({ block: 'nearest', behavior: S.settings.anim === false ? 'auto' : 'smooth' }); } catch (e) {} }, 40); // v9.6: the verdict + note is in view under a tall word bank
     const inp = document.getElementById('ans'); if (inp) inp.readOnly = true;

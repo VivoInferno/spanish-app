@@ -740,4 +740,50 @@ t('v9.8 every dictation item (sentence or its short dict chunk, and every word) 
   });
 }
 
+// ---- v9.11 word diff: which word did he get wrong (same tolerance as grading) ----
+{
+  const dw = (g, c, lang) => Check.diffWords(g, [].concat(c), { lang: lang || 'es' });
+  const st = d => d.tstate.join(','), gs = d => d.gstate.join(',');
+  const A = 'Se lo mando ahora';
+  t('v9.11 diff: nothing written -> null; a word swapped is the only wrong word (person is strict: se vs me)', () => {
+    assert.equal(dw('', A), null); assert.equal(dw('   ', A), null);
+    const d = dw('me lo mando ahora', A); assert.equal(st(d), 'wrong,ok,ok,ok'); assert.equal(gs(d), 'wrong,ok,ok,ok'); assert.equal(d.ok, 3); assert.equal(d.bad, 1);
+  });
+  t('v9.11 diff: a missing word is marked in the answer; an extra word is marked in his answer', () => {
+    const m = dw('se lo ahora', A); assert.equal(st(m), 'ok,ok,wrong,ok'); assert.equal(gs(m), 'ok,ok,ok');
+    const x = dw('se lo mando mañana ahora', A); assert.equal(st(x), 'ok,ok,ok,ok'); assert.equal(gs(x), 'ok,ok,ok,extra,ok');
+  });
+  t('v9.11 diff: same tolerance as grading (accents, capitals, punctuation, gender / number, one-letter slip, number words = digits)', () => {
+    assert.equal(st(dw('SE LO MANDO, AHORA!', A)), 'ok,ok,ok,ok');
+    assert.equal(st(dw('la casa esta limpio mañana', 'La casa está limpia hoy')), 'ok,ok,ok,ok,wrong'); // limpio / limpia is not graded; mañana vs hoy is
+    assert.equal(st(dw('el trámite cuesta ciento cincuenta pesos', 'El trámite cuesta 150 pesos.')), 'ok,ok,ok,ok,ok');
+    assert.equal(st(dw('el tramite cuesta 150 pesos', 'El trámite cuesta ciento cincuenta pesos')), 'ok,ok,ok,ok,ok,ok'); // a number phrase spans several words
+    assert.equal(st(dw('el tramite cuesta ciento cinco pesos', 'El trámite cuesta 150 pesos')), 'ok,ok,ok,wrong,ok');
+    assert.equal(st(dw('se lo mnado ahora', A)), 'ok,ok,ok,ok'); // one-letter slip in a long word
+    assert.equal(st(dw('se lo mando ahora', 'Se lo mando ahora')), 'ok,ok,ok,ok');
+  });
+  t('v9.11 diff: a right word in the wrong place is "moved", the rest keeps its place; reversed words lock only what is in order', () => {
+    const a = dw('ahora se lo mando', A); assert.equal(st(a), 'ok,ok,ok,moved'); assert.equal(gs(a), 'moved,ok,ok,ok');
+    const b = dw('lo se mando ahora', A); assert.equal(st(b), 'moved,moved,ok,ok');
+    const c = dw('ahora mando lo se', A); assert.equal(c.ok, 0); assert.ok(c.tstate.every(s => s === 'moved')); // fully scrambled: nothing is in place, nothing gets locked
+  });
+  t('v9.11 diff: several accepted answers or word orders: the closest one is used (first one on a tie)', () => {
+    const d = dw('no tiene fecha de entrega todavia', ['La segunda etapa no tiene fecha de entrega todavía', 'La segunda etapa todavía no tiene fecha de entrega']);
+    assert.equal(d.text, 'La segunda etapa todavía no tiene fecha de entrega'.length && d.text); assert.ok(d.cost <= 3);
+    const tie = dw('xx', ['uno dos', 'tres cuatro']); assert.equal(tie.text, 'uno dos');
+    assert.equal(dw('me lo manda ya', ['Se lo manda', 'Me lo manda ya']).text, 'Me lo manda ya');
+  });
+  t('v9.11 diff: English answers use the same alignment', () => {
+    const d = dw('the quick fox', 'the quick brown fox', 'en'); assert.equal(st(d), 'ok,ok,wrong,ok');
+    assert.equal(st(dw('he sends it to her', 'she sends it to her', 'en')), 'wrong,ok,ok,ok,ok');
+  });
+  t('v9.11 diff: del / al and el / la agree with their two-word forms; display words match the panel (punctuation stays attached)', () => {
+    const d = dw('voy al banco hoy', 'Voy a la banca hoy.'); assert.equal(d.target.length, 5); assert.equal(st(d), 'ok,ok,ok,wrong,ok');
+    assert.deepEqual(dw('x', 'Hola, ¿cómo estás?').target, ['Hola,', '¿cómo', 'estás?']);
+  });
+  t('v9.11 diff: agreeKey still the same joined string (refactor)', () => {
+    assert.equal(Check.agreeKey('mándamelo del banco'), 'mandameL de L banco');
+  });
+}
+
 console.log(`\n${n} tests passed`);

@@ -164,8 +164,8 @@
     'ubicado situado bienvenido mojado incluido interesado apartado vendido firmado reservado terminado listo maduro moderno antiguo ' +
     'blanco negro rojo amarillo morado precioso hermoso famoso peligroso delicioso sabroso caluroso lluvioso ruidoso cierto concreto').split(' '));
   const ESTAR = /^(esta|estan|estoy|estamos|estaba|estaban|estuvo|estuvieron|este|esten|es|son|era|eran|fue|fueron|sea|sean|queda|quedan|quedo|quedaron|ha|han|he|has|hemos|habia|habian|haya|hayan|muy|mas|tan|menos|bien|mal|ya)$/;
-  function agreeKey(text) {
-    const ws = text.split(' ');
+  function agreeKey(text) { return agreeKeyList(text.split(' ')).join(' '); }
+  function agreeKeyList(ws) {
     return ws.map((w, k) => {
       if (/^(el|la|los|las|lo)$/.test(w)) return 'L';
       if (/^(un|una|unos|unas)$/.test(w)) return 'UN';
@@ -185,7 +185,7 @@
         if (/(id|ech|iert|uest|crit|ist|uelt|ot)$/.test(m[1]) && (ESTAR.test(prev) || (ws.length === 1 && m[1].length >= 6))) return m[1] + 'O'; // está vendida, ha roto, vendidos
       }
       return w;
-    }).join(' ');
+    });
   }
   /**
    * check(input, answers, {lang:'es'|'en', typo:bool (default true), sentence:bool})
@@ -284,6 +284,78 @@
       return esc(w.slice(0, p)) + '<mark>' + esc(w.slice(p, p + len)) + '</mark>' + esc(w.slice(p + len));
     }).join(' ');
   }
-  const api = { check, checkAlt, checkOrder, setSynonyms, clean, stripAcc, lev, oneEdit, setKnown, knownFromContent, markFixes, numify, numberSpans, agreeKey, isKnown: w => KNOWN.has(stripAcc(clean(w))) };
+
+  // ---- v9.11: word-level diff of what he wrote against the correct answer, using the SAME tolerance as grading (accents,
+  // gender / number agreement, number words = digits, one-letter slips). Used to highlight the word he got wrong in the
+  // correction panel, and to prefill the words he got right when the drill comes back.
+  const isNumCore = (c, fuzzy) => { const a = stripAcc(c); return a in NW || a in MULT || a in ORD || /^(ord)?\d+$/.test(a) || (fuzzy && a.length >= 5 && !KNOWN.has(a) && FUZZ.some(n => oneEdit(a, n))); };
+  // text -> display tokens (split on spaces, as the panel shows them) and the comparable words behind them (each remembers its display token)
+  function wordKeys(text, lang, fuzzy) {
+    const disp = String(text).split(/\s+/).filter(Boolean), items = [];
+    const cores = disp.map(t => lang === 'es' ? clean(numRaw(t)) : numify(t, false, 'en').text);
+    let i = 0;
+    while (i < disp.length) {
+      if (lang === 'es' && cores[i] && !cores[i].includes(' ') && isNumCore(cores[i], fuzzy)) { // a run of number words / digits -> one number
+        let j = i + 1;
+        while (j < disp.length && cores[j] && !cores[j].includes(' ') && (isNumCore(cores[j], fuzzy) || (cores[j] === 'y' && j + 1 < disp.length && isNumCore(cores[j + 1] || '', fuzzy)))) j++;
+        const txt = numify(cores.slice(i, j).join(' '), fuzzy, 'es').text;
+        txt.split(' ').filter(Boolean).forEach(w => items.push({ w, d: i, to: j - 1 }));
+        i = j; continue;
+      }
+      (cores[i] || '').split(' ').filter(Boolean).forEach(w => items.push({ w, d: i, to: i }));
+      i++;
+    }
+    let keys = items.map(x => stripAcc(x.w));
+    if (lang === 'es') { // agreement: el/la, listo/lista, su/sus ... compare equal (never graded); del / al expand to two words
+      const ak = agreeKeyList(items.map(x => x.w)), ex = [];
+      ak.forEach((k, n) => String(k).split(' ').forEach(part => ex.push({ w: items[n].w, d: items[n].d, to: items[n].to, key: stripAcc(part) })));
+      return { disp, items: ex, keys: ex.map(x => x.key) };
+    }
+    return { disp, items: items.map((x, n) => Object.assign(x, { key: keys[n] })), keys };
+  }
+  const slipOk = (g, t, lang) => g.length > 3 && t.length > 3 && !!wordTypos(g, t, lang);
+  function alignWords(G, T, lang) { // Levenshtein over words: match / substitute / insert / delete
+    const m = G.items.length, n = T.items.length, eq = (a, b) => G.keys[a] === T.keys[b] || slipOk(G.keys[a], T.keys[b], lang);
+    const D = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let a = 0; a <= m; a++) D[a][0] = a; for (let b = 0; b <= n; b++) D[0][b] = b;
+    for (let a = 1; a <= m; a++) for (let b = 1; b <= n; b++) D[a][b] = Math.min(D[a - 1][b] + 1, D[a][b - 1] + 1, D[a - 1][b - 1] + (eq(a - 1, b - 1) ? 0 : 1));
+    const gs = new Array(m).fill('extra'), ts = new Array(n).fill('wrong');
+    let a = m, b = n;
+    while (a > 0 || b > 0) {
+      if (a > 0 && b > 0 && D[a][b] === D[a - 1][b - 1] + (eq(a - 1, b - 1) ? 0 : 1)) { if (eq(a - 1, b - 1)) { gs[a - 1] = 'ok'; ts[b - 1] = 'ok'; } else { gs[a - 1] = 'wrong'; } a--; b--; }
+      else if (a > 0 && D[a][b] === D[a - 1][b] + 1) { a--; } else { b--; }
+    }
+    // a word he wrote that the answer has too, only in another place: "moved", not wrong
+    ts.forEach((s, y) => { if (s !== 'wrong') return; const x = gs.findIndex((st, k) => (st === 'extra' || st === 'wrong') && (G.keys[k] === T.keys[y] || slipOk(G.keys[k], T.keys[y], lang))); if (x >= 0) { gs[x] = 'moved'; ts[y] = 'moved'; } });
+    return { gs, ts, cost: D[m][n] };
+  }
+  const worst = (states, from, to) => { let w = 'ok'; for (let k = from; k <= to; k++) { const s = states[k]; if (s === 'wrong' || s === 'extra') return s === 'extra' ? 'extra' : 'wrong'; if (s === 'moved') w = 'moved'; } return w; };
+  /**
+   * diffWords(given, candidates, {lang}) -> the candidate answer closest to what he wrote (the first one on a tie), with a state per
+   * display word: target: ['ok'|'wrong'|'moved'], given: ['ok'|'wrong'|'moved'|'extra']; wrong = a different word or a missing one.
+   * Returns null when nothing was written.
+   */
+  function diffWords(given, candidates, opts) {
+    const lang = (opts && opts.lang) || 'es';
+    if (!String(given || '').trim() || !candidates || !candidates.length) return null;
+    const G = wordKeys(given, lang, true); if (!G.items.length) return null;
+    let best = null;
+    candidates.forEach(c => {
+      const T = wordKeys(c, lang, false); if (!T.items.length) return;
+      const al = alignWords(G, T, lang);
+      if (!best || al.cost < best.al.cost) best = { c, T, al };
+    });
+    if (!best) return null;
+    const { c, T, al } = best;
+    const tstate = best.T.disp.map(() => 'ok'), gstate = G.disp.map(() => 'ok');
+    // per display token: the worst state of the words behind it
+    const dState = (items, st, nd) => { const out = new Array(nd).fill(null); items.forEach((it, k) => { const s = st[k], cur = out[it.d]; const rank = { ok: 0, moved: 1, wrong: 2, extra: 2 }; if (cur == null || rank[s] > rank[cur]) out[it.d] = s; }); return out.map(s => s || 'ok'); };
+    const ts = dState(T.items, al.ts, T.disp.length), gs = dState(G.items, al.gs, G.disp.length);
+    // a number phrase spans several display words: they all share the state
+    T.items.forEach((it, k) => { for (let d = it.d; d <= it.to; d++) ts[d] = ts[it.d]; }); G.items.forEach((it, k) => { for (let d = it.d; d <= it.to; d++) gs[d] = gs[it.d]; });
+    const ok = ts.filter(s => s === 'ok').length;
+    return { text: c, target: T.disp, tstate: ts, given: G.disp, gstate: gs, cost: al.cost, ok, bad: ts.length - ok };
+  }
+  const api = { diffWords, check, checkAlt, checkOrder, setSynonyms, clean, stripAcc, lev, oneEdit, setKnown, knownFromContent, markFixes, numify, numberSpans, agreeKey, isKnown: w => KNOWN.has(stripAcc(clean(w))) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Check = api;
 })(this);

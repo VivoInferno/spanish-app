@@ -282,3 +282,16 @@ footer.has-vmic .btn{padding:14px 10px;font-size:16px;white-space:nowrap}
 .sync-adv{margin-top:6px}.sync-adv summary{cursor:pointer}
 .sync-intro{margin-top:18px;padding:12px 14px;border:1px solid var(--line,#d6d3d1);border-radius:14px}
 .sync-intro .set input{flex:1;min-width:0;margin-right:8px;font-size:16px;padding:8px 10px;border:1px solid var(--line,#d6d3d1);border-radius:10px}
+/* v9.11: the word he got wrong, highlighted in the correction panel; Duolingo-style retry (right words locked, blanks to fill) */
+.feedback .tok.wrongw,.feedback .wrongw{color:var(--bad);font-weight:700;background:rgba(185,28,28,.14);border-radius:5px;padding:0 3px;box-decoration-break:clone}
+.feedback .tok.movedw,.feedback .movedw{color:var(--warn);font-weight:700;background:rgba(161,98,7,.16);border-radius:5px;padding:0 3px}
+@media (prefers-color-scheme:dark){.feedback .tok.wrongw,.feedback .wrongw{background:rgba(248,113,113,.2)}.feedback .tok.movedw,.feedback .movedw{background:rgba(250,204,21,.18)}}
+.yours{margin:6px 0 2px;line-height:1.7}
+.yours .gw.wrong{color:var(--bad);font-weight:600}.yours .gw.extra{color:var(--bad);text-decoration:line-through}.yours .gw.moved{color:var(--warn);font-weight:600;text-decoration:underline dotted}
+.retry-note{margin:6px 0 10px;font-size:14px;color:var(--ok);font-weight:600}
+.answer-line .slot{min-width:64px;height:var(--tile-h,44px);border-radius:10px;border:2px dashed var(--muted);background:transparent;box-sizing:border-box;padding:0;cursor:pointer;opacity:.85}
+.answer-line .slot.active{border-style:solid;border-color:var(--accent);background:var(--accent-soft);opacity:1}
+.tile.in.locked{border-color:var(--ok);background:var(--okbg);box-shadow:0 3px 0 var(--ok);cursor:default}
+.feedback .bad b.marked{color:var(--fg);font-weight:600}
+.feedback .bad b.marked .wrongw,.feedback .bad b.marked .tok.wrongw{color:var(--bad);font-weight:800;background:rgba(185,28,28,.2)}
+@media (prefers-color-scheme:dark){.feedback .bad b.marked .wrongw,.feedback .bad b.marked .tok.wrongw{background:rgba(248,113,113,.28)}}
