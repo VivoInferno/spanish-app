@@ -732,6 +732,12 @@ t('v9.8 every dictation item (sentence or its short dict chunk, and every word) 
     const fs = require('fs'), path = require('path');
     ['app.js', 'sync.js', 'index.html', 'sw.js'].forEach(f => { const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); assert.ok(!/\bpat[A-Za-z0-9]{10,}\.[a-f0-9]{20,}/.test(s) && !/AIRTABLE_TOKEN|api\.airtable\.com/.test(s), f); });
   });
+  t('v9.10 client points at the deployed relay and contains no passcode or token', () => {
+    const fs = require('fs'), path = require('path');
+    const s = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');
+    assert.ok(/RELAY_URL = 'https:\/\/spanish-sync\.vivoinferno\.workers\.dev'/.test(s));
+    assert.ok(!/SYNC_KEY_HASH|CLOUDFLARE_API_TOKEN|AIRTABLE_PAT|SPANISH_SYNC_PASSCODE/.test(s));
+  });
 }
 
 console.log(`\n${n} tests passed`);

@@ -33,9 +33,9 @@ Needs a Cloudflare account (free plan is fine; open Workers once in the dashboar
 3. A **sync passcode** (10+ characters, e.g. a short phrase), typed once on each device.
 
 ```
-CLOUDFLARE_API_TOKEN=… AIRTABLE_TOKEN=… SYNC_PASSCODE='…' relay/setup.sh
+CLOUDFLARE_API_TOKEN=… AIRTABLE_TOKEN=… (or AIRTABLE_PAT) SYNC_PASSCODE='…' (or SPANISH_SYNC_PASSCODE) relay/setup.sh
 ```
-Then set `RELAY_URL` in `sync.js` to the printed `https://spanish-sync.<subdomain>.workers.dev` and release the app.
+The live relay is `https://spanish-sync.vivoinferno.workers.dev` (already set as `RELAY_URL` in `sync.js` from v9.10). To redeploy, run the command below, then confirm `RELAY_URL` still matches the printed address.
 (Until then the app shows "Cloud sync: not set up yet" and makes no network calls. A relay address can also be entered under
 Settings › Cloud sync › Advanced on one device without a release.)
 

@@ -30,6 +30,7 @@ async def relay(route, req):
 async def device(b, p, fixture, configured=True):
     ctx = await new_ctx(b, p, fixture, sr=False, device=False)
     if configured: await ctx.add_init_script(f"window.__SYNC_URL = '{RELAY}'")
+    else: await ctx.add_init_script("window.__SYNC_URL = ''")  # hide the baked-in production relay
     await ctx.route(RELAY + '/**', relay)
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto(URL); await pg.wait_for_selector('#daybar' if fixture else 'main.intro'); await pg.wait_for_timeout(300)
@@ -49,8 +50,8 @@ async def main():
         # ---------- 0. no relay configured: nothing changes, no requests ----------
         ctx, pg, errs = await device(b, p, PHONE, configured=False)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.9' and s['items'] == PHONE['items'] and s['path'] == PHONE['path'] and s['daily'] == PHONE['daily'] and s['streak'] == PHONE['streak'],
-              'v9.8 data → v9.9 losslessly (items, path, daily, streak)')
+        check(await pg.evaluate("__app.version") == 'v9.10' and s['items'] == PHONE['items'] and s['path'] == PHONE['path'] and s['daily'] == PHONE['daily'] and s['streak'] == PHONE['streak'],
+              'v9.8 data → v9.10 losslessly (items, path, daily, streak)')
         await settings(pg)
         txt = await pg.inner_text('#syncBox')
         check('Not set up yet' in txt and not await pg.query_selector('#syncKey') and not cloud['log'], f'no relay address: "Not set up yet", no passcode box, no network calls ({cloud["log"]})')

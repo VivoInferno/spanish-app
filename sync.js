@@ -144,9 +144,9 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = Sync; return; }
 
   // ---------------- page side ----------------
-  // The relay address is filled in once the Cloudflare Worker is deployed. Empty = cloud sync is not set up (Settings says so, no
-  // network calls are made). A different relay can be set under Settings › Cloud sync › Advanced (kept on this device only).
-  const RELAY_URL = '';
+  // Production relay (Cloudflare Worker). Tests set window.__SYNC_URL to a mock, or to '' to hide Cloud sync.
+  // A different address can also be set under Settings › Cloud sync › Advanced (kept on this device only).
+  const RELAY_URL = 'https://spanish-sync.vivoinferno.workers.dev';
   const CFG = 'spanish-app-sync', BASE = 'spanish-app-sync-base', BACKUP = 'spanish-app-presync-backup';
   const readJ = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const writeJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -154,7 +154,7 @@
   if (!cfg.device) { cfg.device = 'd' + Math.random().toString(36).slice(2, 10); writeJ(CFG, cfg); }
   const saveCfg = () => writeJ(CFG, cfg);
   let hooks = null, busy = null, again = false, timer = 0, listeners = [];
-  const relay = () => String(root.__SYNC_URL || cfg.url || RELAY_URL || '').replace(/\/+$/, '');
+  const relay = () => { if (Object.prototype.hasOwnProperty.call(root, '__SYNC_URL')) return String(root.__SYNC_URL || '').replace(/\/+$/, ''); return String(cfg.url || RELAY_URL || '').replace(/\/+$/, ''); };
   const emit = () => listeners.forEach(f => { try { f(status()); } catch (e) { /* ignore */ } });
   function status() { return { configured: !!relay(), connected: !!(relay() && cfg.key), lastSync: cfg.lastSync, lastError: cfg.lastError, busy: !!busy, rev: cfg.rev, device: cfg.device, url: cfg.url, hasBackup: !!localStorage.getItem(BACKUP) }; }
   function deviceName() { const ua = navigator.userAgent || ''; return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows PC' : /Mac/.test(ua) ? 'Mac' : 'Browser'; }

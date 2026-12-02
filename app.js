@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.9'; // keep in sync with CACHE in sw.js (espanol-v9-9)
+  const APP_VERSION = 'v9.10'; // keep in sync with CACHE in sw.js (espanol-v9-10)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
