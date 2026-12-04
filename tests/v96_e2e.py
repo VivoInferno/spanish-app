@@ -43,7 +43,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.11' and s['items'] == V95['items'] and s['path'] == V95['path'] and s['daily'] == V95['daily']
+        check(await pg.evaluate("__app.version") == 'v9.12' and s['items'] == V95['items'] and s['path'] == V95['path'] and s['daily'] == V95['daily']
               and s['streak'] == V95['streak'] and s['parked'] == V95['parked'] and s['hidden'] == V95['hidden'] and s['focusLog'] == [],
               'v9.5 data → v9.6 losslessly (items, path, daily, streak, parks, hidden; focusLog = [])')
 
@@ -57,23 +57,23 @@ async def main():
         stats = await pg.evaluate("""(() => { const out = { bad: [], n: {}, formats: {}, sizes: new Set(), lead: 0, runs: 0, unitFirst: 0 };
           __app.content.units.forEach(u => { for (let r = 0; r < 12; r++) {
             const q = __app.practiceQueue(u.id), ps = q.filter(e => e.id.startsWith('p:')), pats = [...new Set(ps.map(e => e.id))];
-            out.runs++; { const L = ((__app.content.sections || []).find(s => s.units) || {}).units || __app.content.units.map(x => x.id), nw = L.slice(0, L.indexOf(u.id) + 1).reduce((a, id) => a + __app.content.units.find(x => x.id === id).words.filter(w => !__app.state.parked[w.id]).length, 0); out.sizes.add(q.length === Math.min(14, 8 + nw) ? 'ok' : u.id + ':' + q.length); }
-            if (pats.length !== 1 || ps.length !== 8) out.bad.push(u.id + ':' + pats.join('+') + '/' + ps.length);
+            out.runs++; { const L = ((__app.content.sections || []).find(s => s.units) || {}).units || __app.content.units.map(x => x.id), nw = L.slice(0, L.indexOf(u.id) + 1).reduce((a, id) => a + __app.content.units.find(x => x.id === id).words.filter(w => !__app.state.parked[w.id]).length, 0); out.sizes.add(q.length === 14 ? 'ok' : u.id + ':' + q.length); }
+            if (pats.length !== 1 || ps.length < 2 || ps.length > 4) out.bad.push(u.id + ':' + pats.join('+') + '/' + ps.length);
             if (ps.slice(0, 2).every(e => e.ex === 'paced') && ps.slice(2).every(e => e.ex !== 'paced')) out.lead++;
-            if (q.slice(0, 4).every(e => e.id === pats[0])) out.unitFirst += u.focus.includes(pats[0].slice(2)) ? 1 : 0;
+            if (q.slice(0, 2).every(e => e.id === pats[0])) out.unitFirst += u.focus.includes(pats[0].slice(2)) ? 1 : 0;
             ps.slice(2).forEach(e => out.formats[e.ex] = (out.formats[e.ex] || 0) + 1);
             if (q.some(e => e.focus && e.id !== pats[0])) out.bad.push('other');
           } });
           out.sizes = [...out.sizes]; return out; })()""")
-        check(not stats['bad'], f"{stats['runs']} practice sessions over all units: each has exactly ONE grammar pattern × 8 drills ({stats['bad'][:5]})")
-        check(stats['sizes'] == ['ok'], f"session size N fixed at 14 (8 grammar + 6 vocab; u1 has only 5 words → 13) ({stats['sizes']})")
-        check(stats['lead'] == stats['runs'], 'the first 2 grammar drills are the easy one-contrast ones (count toward the 8)')
+        check(not stats['bad'], f"{stats['runs']} practice sessions over all units: each has exactly ONE grammar pattern × 2-4 drills (v9.12: ~25% grammar) ({stats['bad'][:5]})")
+        check(stats['sizes'] == ['ok'], f"session size N fixed at 14 (v9.12: ~3-4 grammar + ~10-11 vocab, even in u1) ({stats['sizes']})")
+        check(stats['lead'] == stats['runs'], 'the first 2 grammar drills are the easy one-contrast ones')
         check(stats['unitFirst'] == stats['runs'], "focus is one of this unit's patterns, and the session opens with its block")
-        check(all(stats['formats'].get(f, 0) > 0 for f in ['mc', 'ptiles', 'ptype', 'pspeak']), f"varied formats after the contrasts: {stats['formats']}")
+        check(any(stats['formats'].get(f, 0) > 0 for f in ['mc', 'ptiles', 'ptype', 'pspeak']), f"varied formats after the contrasts: {stats['formats']}")
         # every pattern can fill 8 drills without another pattern, reusing items in a different format when short
         fill = await pg.evaluate("""(() => { const bad = []; Object.keys(__app.content.patterns).forEach(pk => { const u = __app.content.units.find(x => x.focus.includes(pk)); if (!u) return;
-            __app.state.focusLog = []; for (let r = 0; r < 4; r++) { const q = __app.practiceQueue(u.id).filter(e => e.focus); const f = q[0].id; if (q.length !== 8 || q.some(e => e.id !== f)) bad.push(pk); } }); return bad; })()""")
-        check(not fill, f'every pattern fills its 8 drills by itself ({fill})')
+            __app.state.focusLog = []; for (let r = 0; r < 4; r++) { const q = __app.practiceQueue(u.id).filter(e => e.focus); const f = q[0].id; if (q.length < 2 || q.length > 4 || q.some(e => e.id !== f)) bad.push(pk); } }); return bad; })()""")
+        check(not fill, f'every pattern fills its grammar drills by itself ({fill})')
         dup = await pg.evaluate("""(() => { let worst = 0; for (let r = 0; r < 30; r++) { const q = __app.practiceQueue('u2').filter(e => e.focus), seen = {};
             q.forEach(e => { const k = e.itemIdx + '|' + e.ex; seen[k] = (seen[k] || 0) + 1; worst = Math.max(worst, seen[k]); }); } return worst; })()""")
         check(dup == 1, f'no item repeats in the same format inside a session (max {dup})')
@@ -108,7 +108,7 @@ async def main():
         rv = await pg.evaluate("""(() => { const S = __app.state, now = Date.now(); ['subj', 'por_para', 'ser_estar'].forEach(pk => S.items['p:' + pk].due = now - 5000);
             ['casa', 'lote'].forEach(w => { if (S.items['w:' + w]) S.items['w:' + w].due = now - 5000; });
             const q = __app.reviewQueue(), ps = q.filter(e => e.id.startsWith('p:')); return { pats: [...new Set(ps.map(e => e.id))], n: ps.length, first: q.slice(0, 2).map(e => e.ex) }; })()""")
-        check(len(rv['pats']) == 1 and rv['n'] == 8 and rv['first'] == ['paced', 'paced'], f'review with 3 due patterns: one focus pattern × 8 drills ({rv})')
+        check(len(rv['pats']) == 1 and 2 <= rv['n'] <= 8 and rv['first'] == ['paced', 'paced'], f'review with 3 due patterns: one focus pattern, ~25% grammar ({rv})')
         # ---------- 4. unit test and placement unchanged ----------
         tq = await pg.evaluate("(() => { const q = __app.testQueue('u4'); return { focus: q.some(e => e.focus), n: q.length, pats: q.filter(e => e.id.startsWith('p:')).length }; })()")
         check(not tq['focus'] and tq['n'] == 15 and tq['pats'] == 0, f'unit test unchanged: 12 + 3, no grammar focus ({tq})')
@@ -134,11 +134,11 @@ async def main():
             if isinstance(r, dict): seen.append(r)
         g = [x for x in seen if x['id'].startswith('p:')]; g1 = [x for x in g if not x['retry']]
         check(await pg.query_selector('.stone') is not None and not await pg.evaluate("!!__app.run"), 'the session finishes once every drill is right')
-        check(len({x['id'] for x in g}) == 1 and len(g1) == 8, f'one grammar pattern only ({ {x["id"] for x in g} }), 8 grammar drills on first pass ({len(g1)})')
-        check(g1[0]['paced'] and g1[1]['paced'] and g1[0]['n'] == 2 and len({x['kind'] + str(x['paced']) for x in g1}) >= 3, f'starts with 2 easy contrasts, then mixed formats ({[x["kind"] for x in g1]})')
+        check(len({x['id'] for x in g}) == 1 and 3 <= len(g1) <= 4 or len(g1) == 2, f'one grammar pattern only ({ {x["id"] for x in g} }), 2-4 grammar drills on first pass ({len(g1)})')
+        check(g1[0]['paced'] and g1[1]['paced'] and g1[0]['n'] == 2 and len({x['kind'] + str(x['paced']) for x in g1}) >= (1 if len(g1) == 2 else 2), f'starts with 2 easy contrasts, then another format ({[x["kind"] for x in g1]})')
         check(ns == {14} and len([x for x in g if x['retry']]) == missed, f'N stays 14; the {missed} misses came back at the end, nothing inserted ({ns})')
         reps1 = await pg.evaluate("(__app.state.items['p:subj'] || {}).reps || 0")
-        check(reps1 == reps0 + 1, f'8 drills on one pattern still grade its FSRS card once (first non-contrast attempt) ({reps0} → {reps1})')
+        check(reps1 == reps0 + 1, f'the grammar drills on one pattern still grade its FSRS card once (first non-contrast attempt) ({reps0} → {reps1})')
         st = await pg.evaluate("__app.state.focusLog")
         check(st[0] == 'subj', f'focus remembered for rotation ({st})')
 

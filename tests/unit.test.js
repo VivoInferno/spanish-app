@@ -786,4 +786,52 @@ t('v9.8 every dictation item (sentence or its short dict chunk, and every word) 
   });
 }
 
+// ---- v9.12 practice mix: ~75% review of earlier words (weak first), ~25% grammar ----
+{
+  const Rv = require('../review.js'), DAY = 864e5, NOW = 1e12, EOD = NOW + DAY / 2;
+  const recall = (c, now) => Math.exp(-(now - c.last) / (c.s * DAY));
+  const mk = (id, early, o) => ({ id, early, c: Object.assign({ s: 20, due: NOW + 9 * DAY, lapses: 0, last: NOW - DAY }, o) });
+  const weak = (id, early) => mk(id, early, { s: 2, due: NOW - 1000, lapses: 1 }), strong = (id, early) => mk(id, early, {});
+  const opts = rnd => ({ now: NOW, eod: EOD, recall, rnd });
+  const seeded = () => { let x = 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
+  t('v9.12 grammarCount: 14 drills -> 3 or 4 grammar, long-run share is exactly 25%', () => {
+    const r = seeded(); let sum = 0; const seen = new Set();
+    for (let i = 0; i < 4000; i++) { const g = Rv.grammarCount(14, r); seen.add(g); sum += g; }
+    assert.deepEqual([...seen].sort(), [3, 4]); assert.ok(Math.abs(sum / 4000 / 14 - 0.25) < 0.01, String(sum / 4000 / 14));
+    assert.equal(Rv.grammarCount(8, r), 2); assert.equal(Rv.grammarCount(20, r), 5);
+  });
+  t('v9.12 pick: weak / lapsed / due words from earlier units come first, ~20% strong ones for retention', () => {
+    const c = []; for (let i = 0; i < 12; i++) c.push(weak('w:weak' + i, true)); for (let i = 0; i < 20; i++) c.push(strong('w:strong' + i, true));
+    for (let k = 0; k < 50; k++) {
+      const ids = Rv.pick(c, 10, opts(seeded())); assert.equal(ids.length, 10); assert.equal(new Set(ids).size, 10);
+      assert.equal(ids.filter(i => i.startsWith('w:weak')).length, 8); assert.equal(ids.filter(i => i.startsWith('w:strong')).length, 2);
+    }
+  });
+  t('v9.12 pick: the weakest of the weak go first when there are more weak words than slots', () => {
+    const c = [weak('w:a', true), mk('w:b', true, { s: 1, due: NOW - 9 * DAY, lapses: 3, last: NOW - 30 * DAY }), mk('w:c', true, { s: 3, due: NOW - 1, lapses: 0, last: NOW - 3 * DAY }), weak('w:d', true), strong('w:e', true)];
+    const ids = Rv.pick(c, 3, { now: NOW, eod: EOD, recall, rnd: () => 0 }); assert.ok(ids.includes('w:b')); assert.ok(!ids.includes('w:e') || ids.length === 3);
+    assert.equal(ids[0], 'w:b'); // lapsed 3 times, a month ago, long overdue
+  });
+  t("v9.12 pick: this unit's words only fill what earlier units cannot", () => {
+    const c = [weak('w:o1', true), weak('w:o2', true), strong('w:o3', true)]; for (let i = 0; i < 6; i++) c.push(weak('w:cur' + i, false));
+    const ids = Rv.pick(c, 5, opts(seeded())); assert.equal(ids.length, 5); assert.ok(['w:o1', 'w:o2', 'w:o3'].every(i => ids.includes(i)));
+    assert.equal(ids.filter(i => i.startsWith('w:cur')).length, 2);
+    const early = Rv.pick(c, 2, opts(seeded())); assert.ok(early.every(i => i.startsWith('w:o')));
+  });
+  t('v9.12 pick: early unit with few words -> current-unit words, never more than exist; no strong words -> next best fill in', () => {
+    const c = [weak('w:x', false), weak('w:y', false), strong('w:z', false)];
+    const ids = Rv.pick(c, 10, opts(seeded())); assert.equal(ids.length, 3); assert.deepEqual([...ids].sort(), ['w:x', 'w:y', 'w:z']);
+    assert.deepEqual(Rv.pick([], 5, opts(seeded())), []);
+    const all = []; for (let i = 0; i < 9; i++) all.push(weak('w:q' + i, true)); assert.equal(Rv.pick(all, 6, opts(seeded())).length, 6);
+  });
+  t('v9.12 score: due and lapsed rank before a strong word that is not due', () => {
+    const r = () => 0; assert.ok(Rv.score(weak('x').c, NOW, EOD, recall, r) < Rv.score(strong('x').c, NOW, EOD, recall, r));
+    assert.ok(Rv.score(mk('x', true, { s: 30, due: NOW - 5, lapses: 0 }).c, NOW, EOD, recall, r) < Rv.score(strong('x').c, NOW, EOD, recall, r));
+  });
+  t('v9.12 review.js is cached by the service worker and loaded by index.html', () => {
+    const fs = require('fs'), pth = require('path'); const sw = fs.readFileSync(pth.join(__dirname, '../sw.js'), 'utf8'), html = fs.readFileSync(pth.join(__dirname, '../index.html'), 'utf8');
+    assert.ok(sw.includes("'review.js'")); assert.ok(html.includes('<script src="review.js"></script>'));
+  });
+}
+
 console.log(`\n${n} tests passed`);

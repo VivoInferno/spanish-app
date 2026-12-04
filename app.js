@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.11'; // keep in sync with CACHE in sw.js (espanol-v9-11)
+  const APP_VERSION = 'v9.12'; // keep in sync with CACHE in sw.js (espanol-v9-12)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -1358,24 +1358,34 @@
     while (rg.length || rv.length) { if (rv.length) q.push(rv.shift()); if (rg.length) q.push(rg.shift()); }
     return q;
   }
+  // v9.12: Practice is ~75% review of words from EARLIER units (weakest / lapsed / due first, ~20% strong ones for retention)
+  // and ~25% grammar on ONE pattern. Fixed drill count; a unit with little past vocabulary leans on its own words (reused in
+  // other formats if there are still too few). Formats: tile builders, pickers, typing, dictation, speaking, flip cards.
+  const PR_FMTS = ['build', 'pickEn', 'cloze', 'listenS', 'en2es', 'speak', 'buildEn', 'flip', 'pick', 'es2en', 'listen'];
+  function reviewDrills(ids, n) {
+    if (!ids.length) return [];
+    const out = [], used = {}, off = Math.floor(Math.random() * PR_FMTS.length);
+    const seq = []; // each word once per round, shuffled; a round never starts with the word that ended the last one
+    while (seq.length < n) { const r = shuffle(ids.slice()); if (seq.length && r.length > 1 && r[0] === seq[seq.length - 1]) r.push(r.shift()); seq.push(...r); }
+    seq.slice(0, n).forEach((id, j) => {
+      const w = id.slice(2), R = PR_FMTS.slice((off + j) % PR_FMTS.length).concat(PR_FMTS.slice(0, (off + j) % PR_FMTS.length));
+      const f = R.find(x => fmtOk(x, w) && !(used[id] || []).includes(x)) || R.find(x => fmtOk(x, w)) || 'en2es';
+      (used[id] = used[id] || []).push(f); out.push({ id, ex: f, words: true });
+    });
+    return out;
+  }
   function practiceQueue(u, n) {
-    n = n || 14; const now = Date.now();
-    const units = unitsUpTo(u.id);
-    const pool = [], pats = [];
-    // v9.7: grammar is introduced here now (not in New words), so every pattern of the units reached is a candidate
-    units.forEach(x => { x.words.forEach(w => { if (!S.parked[w.id] && S.items[wid(w.id)]) pool.push(wid(w.id)); }); x.focus.forEach(p => pats.push(p)); });
-    const eod = endOfToday();
-    const score = id => { const c = S.items[id]; const due = c.due <= eod ? 0 : 1; const weak = (c.lapses || 0) > 0 || c.s < 7 ? 0 : 1; return due * 2 + weak + SRS.currentR(c, now) * 0.5 + Math.random() * 0.4; };
-    const ranked0 = pool.sort((a, b) => score(a) - score(b));
-    // v9.7: the vocab half favours this unit's words (up to 4 of the ~6), then the most due / weak from anywhere
-    const mine = new Set(u.words.map(w => wid(w.id)));
-    const ranked = ranked0.filter(id => mine.has(id)).slice(0, 4); ranked0.forEach(id => { if (!ranked.includes(id)) ranked.push(id); });
-    // fresh sentences: words lean on cloze / sentence listening; flip cards, repeat-after-me and the picker join the mix
-    const vocab = id => ({ id, ex: withTiles(id.slice(2), pick(['cloze', 'listenS', 'en2es', 'cloze', 'flip', 'speak', 'cloze', 'pickEn'])) });
+    n = n || 14; const now = Date.now(), eod = endOfToday();
+    const units = unitsUpTo(u.id), pats = [], cands = [];
+    // v9.7: grammar is introduced here (not in New words), so every pattern of the units reached is a candidate
+    units.forEach((x, k) => { const early = k < units.length - 1; x.words.forEach(w => { const c = S.items[wid(w.id)]; if (!S.parked[w.id] && c && !c.known) cands.push({ id: wid(w.id), c, early }); }); x.focus.forEach(p => pats.push(p)); });
     const fk = chooseFocus(pats, u.focus);
-    if (!fk) return shuffle(ranked.slice(0, n)).map(vocab);
-    const g = focusDrills(fk, Math.min(FOCUS_N, n));
-    return weave(g, shuffle(ranked.slice(0, Math.max(0, n - g.length))).map(vocab));
+    const g = fk ? Math.min(FOCUS_N, Math.max(2, Review.grammarCount(n))) : 0, nv = n - g;
+    let ids = Review.pick(cands, nv, { now, eod, recall: SRS.currentR, rnd: Math.random });
+    if (!ids.length) ids = u.words.filter(w => !S.parked[w.id]).map(w => wid(w.id)); // nothing studied yet: this unit's own words
+    const vocab = reviewDrills(ids, nv); // already in random order, never the same word twice in a row
+    if (!fk) return reviewDrills(ids, n);
+    return weave(focusDrills(fk, g), vocab);
   }
   function testQueue(u) {
     const units = unitsUpTo(u.id).reverse(); // most recent first
@@ -1594,7 +1604,8 @@
     const waiting = pats.length || !words.length ? [] : IDX.section.units.filter(uid => stones(uid)[2]).flatMap(uid => C.units[IDX.unitIdx[uid]].focus).filter(p => IDX.patterns[p] && !S.items[pid(p)]);
     const fk = pats.length ? chooseFocus(pats, first) : waiting.length ? chooseFocus(waiting, first) : null;
     if (!fk) return words.slice(0, 60).map(id => ({ id }));
-    return weave(focusDrills(fk), words.slice(0, 60 - FOCUS_N).map(id => ({ id })));
+    const g = words.length ? Math.max(2, Math.min(FOCUS_N, Math.round(words.length / 3))) : FOCUS_N; // v9.12: ~25% grammar (up to 8) when words are due
+    return weave(focusDrills(fk, g), words.slice(0, 60 - g).map(id => ({ id })));
   }
   function startReview() { persist(); const q = reviewQueue(); if (!q.length) return renderHome(); startRun(q, 'review'); }
   function finishReview() {

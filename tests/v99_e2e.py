@@ -50,8 +50,8 @@ async def main():
         # ---------- 0. no relay configured: nothing changes, no requests ----------
         ctx, pg, errs = await device(b, p, PHONE, configured=False)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.11' and s['items'] == PHONE['items'] and s['path'] == PHONE['path'] and s['daily'] == PHONE['daily'] and s['streak'] == PHONE['streak'],
-              'v9.8 data → v9.11 losslessly (items, path, daily, streak)')
+        check(await pg.evaluate("__app.version") == 'v9.12' and s['items'] == PHONE['items'] and s['path'] == PHONE['path'] and s['daily'] == PHONE['daily'] and s['streak'] == PHONE['streak'],
+              'v9.8 data → v9.12 losslessly (items, path, daily, streak)')
         await settings(pg)
         txt = await pg.inner_text('#syncBox')
         check('Not set up yet' in txt and not await pg.query_selector('#syncKey') and not cloud['log'], f'no relay address: "Not set up yet", no passcode box, no network calls ({cloud["log"]})')
