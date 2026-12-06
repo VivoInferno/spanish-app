@@ -3,7 +3,7 @@
    (different / missing / misplaced), not the new word being learned (no purple there); "You wrote:" shows his words with the wrong
    or extra ones marked; tap-a-word hints still work.
 2) A missed tile or typing drill comes back (same place in the queue as before: the back) as the SAME sentence with the words he had
-   right already in place (tiles locked in the line + blanks, or text typed in with ___ to replace) so only the wrong word(s) are redone.
+   right already in place (tiles locked in the line + blanks, or fixed text with an inline input blank (v9.13)) so only the wrong word(s) are redone.
    Counts only when the full answer ends up right; drill count and cycle-to-back unchanged; single-word / choice drills redo as before.
 Screenshots: screens/v911-correction.png, screens/v911-retry-tiles.png, screens/v911-retry-typing.png (WebKit iPhone 15)."""
 import asyncio, json, sys, os, re
@@ -49,7 +49,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.12' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
+        check(await pg.evaluate("__app.version") == 'v9.13' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
               'v9.10 data → v9.11 losslessly (items, path, daily, streak)')
 
         await pg.evaluate("__app.openStone('u3', 2)"); await pg.wait_for_selector('.card'); await pg.wait_for_timeout(250)
@@ -147,13 +147,12 @@ async def main():
         check(len(wr) == 1 and N(wr[0]) == N(dt[dj]), f'dictation: the word he mis-typed is highlighted ({wr} vs {dt[dj]})')
         check(await pg.evaluate("document.querySelectorAll('#fb .yours .gw.wrong').length") == 1, 'dictation: "You wrote" marks zzzz')
         await go_retry(pg)
-        v = await pg.evaluate("({v: document.getElementById('ans').value, a: __app.ex.answers[0], s: document.getElementById('ans').selectionStart, e: document.getElementById('ans').selectionEnd, note: !!document.getElementById('retryNote')})")
-        want = ' '.join(w if k != dj else '___' for k, w in enumerate(info['a'].split()))
-        check(v['a'] == info['a'] and N(v['v']) == N(want) and v['note'], f'dictation retry: same sentence, right words typed in, blank ___ ({v["v"]!r})')
-        check(v['v'][v['s']:v['e']] == '___', 'the blank is selected, so typing replaces it')
+        v = await pg.evaluate("({fixed: [...document.querySelectorAll('#fill .fx')].map(e => e.textContent), blanks: document.querySelectorAll('#fill .blank-in').length, a: __app.ex.answers[0], note: !!document.getElementById('retryNote'), ta: !!document.getElementById('ans')})")
+        want = [w for k, w in enumerate(info['a'].split()) if k != dj]
+        check(v['a'] == info['a'] and [N(x) for x in v['fixed']] == [N(x) for x in want] and v['blanks'] == 1 and v['note'] and not v['ta'], f'dictation retry (v9.13): same sentence, right words fixed, one inline blank ({v})')
         await pg.screenshot(path=shot('v911-retry-typing'))
         # he fixes only the blank
-        await pg.evaluate(f"(() => {{ const a = document.getElementById('ans'); a.value = a.value.replace('___', {json.dumps(dt[dj])}); a.dispatchEvent(new Event('input')); }})()")
+        await pg.fill('#fill .blank-in', dt[dj])
         c3 = await counts(pg); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.good')
         check((await counts(pg))['done'] == c3['done'] + 1, 'dictation retry counts when the full sentence is right')
         # leaving the blank (or a wrong word) in it is still wrong

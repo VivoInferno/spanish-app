@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.12'; // keep in sync with CACHE in sw.js (espanol-v9-12)
+  const APP_VERSION = 'v9.13'; // keep in sync with CACHE in sw.js (espanol-v9-13)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -750,12 +750,12 @@
     nextCard(); }
   function nextCard() {
     while (run.i < run.queue.length && run.queue[run.i].id && run.queue[run.i].id.startsWith('w:') && isParked(run.queue[run.i].id) && run.mode !== 'placement') run.i++;
-    if (run.i >= run.queue.length) return finishRun();
+    if (run.i >= run.queue.length) { finishRun(); return kbSettle(); }
     const entry = run.queue[run.i];
-    if (entry.theme) return renderTheme(entry);
-    if (entry.intro) return renderIntro(entry);
-    const show = () => { run.ex = makeExercise(entry); run.answered = false; renderExercise(entry, run.ex); };
-    if (entry.id.startsWith('p:') && ruleOk() && !S.rulesSeen[entry.id.slice(2)] && IDX.patterns[entry.id.slice(2)].rule) return renderRuleStep(entry.id.slice(2), run.i, show);
+    if (entry.theme) { renderTheme(entry); return kbSettle(); }
+    if (entry.intro) { renderIntro(entry); return kbSettle(); }
+    const show = () => { run.ex = pre && pre.entry === entry ? pre.ex : makeExercise(entry); pre = null; run.answered = false; renderExercise(entry, run.ex); kbSettle(); };
+    if (entry.id.startsWith('p:') && ruleOk() && !S.rulesSeen[entry.id.slice(2)] && IDX.patterns[entry.id.slice(2)].rule) { renderRuleStep(entry.id.slice(2), run.i, show); return kbSettle(); }
     show();
   }
   function finishRun() {
@@ -771,7 +771,7 @@
     const pct = Math.max(0, Math.min(100, 100 * frac)); if (run) run.barPct = pct;
     const el = app.querySelector('.bar span'); if (!el) return; void el.offsetWidth; el.style.width = pct + '%';
   }
-  function bindQuit(onQuit) { bindLp(); document.getElementById('quit').onclick = () => { if (run && run.mode === 'placement' && !confirm('Leave placement? Progress on it will be lost.')) return; hush(); stopRec(); closeHint(); tick(); save(); run = null; story = null; (onQuit || renderHome)(); }; }
+  function bindQuit(onQuit) { bindLp(); document.getElementById('quit').onclick = () => { if (run && run.mode === 'placement' && !confirm('Leave placement? Progress on it will be lost.')) return; hush(); stopRec(); closeHint(); tick(); save(); run = null; story = null; pre = null; kbSettle(); (onQuit || renderHome)(); }; }
 
   // ---------- v9.4 grammar teaching layer: rule cards, the 📘 Rule button, "why" after every grammar answer ----------
   const ruleOk = () => !!run && run.mode !== 'placement' && run.mode !== 'test'; // no teaching inside placement or the unit test
@@ -870,6 +870,77 @@
     document.getElementById('go').onclick = step(() => { run.i++; nextCard(); });
   }
 
+
+  // ---------- v9.13 keyboard up by itself ----------
+  // iOS Safari raises the keyboard only for focus() called synchronously inside a tap. So the real input is focused in the same
+  // call stack that renders the drill (Continue / Check / Enter / stone tap all render synchronously). When the drill that
+  // answers a tap is followed by a typing drill that can't be reached by a gesture (auto-advance timer), the tap that answered
+  // focuses a hidden proxy input first, so the keyboard is already up and focus just moves to the real input later.
+  let pre = null; // the next drill, built once ahead of time so we know whether it needs the keyboard
+  const isKb = ex => !!ex && ex.kind === 'type';
+  function kbProxy() {
+    let x = document.getElementById('kbProxy');
+    if (!x) {
+      x = document.createElement('input'); x.id = 'kbProxy'; x.type = 'text'; x.tabIndex = -1; x.setAttribute('aria-hidden', 'true'); x.setAttribute('autocapitalize', 'off'); x.setAttribute('autocorrect', 'off'); x.setAttribute('autocomplete', 'off'); x.setAttribute('enterkeyhint', 'next');
+      x.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;font-size:16px;pointer-events:none;caret-color:transparent';
+      document.body.appendChild(x);
+    }
+    return x;
+  }
+  function peekNext() {
+    if (!run) return null;
+    let i = run.i + 1;
+    while (i < run.queue.length && run.queue[i].id && run.queue[i].id.startsWith('w:') && isParked(run.queue[i].id) && run.mode !== 'placement') i++;
+    const e = run.queue[i];
+    if (!e || e.theme || e.intro || !e.id) return null;
+    if (e.id.startsWith('p:') && ruleOk() && !S.rulesSeen[e.id.slice(2)] && IDX.patterns[e.id.slice(2)].rule) return null; // the rule card comes first
+    if (!pre || pre.entry !== e) { try { pre = { entry: e, ex: makeExercise(e) }; } catch (err) { pre = null; } }
+    return pre;
+  }
+  function kbHold() { try { kbProxy().focus({ preventScroll: true }); return true; } catch (e) { return false; } }
+  function kbSettle() { const x = document.getElementById('kbProxy'); if (x && document.activeElement === x) x.blur(); } // no typing drill took the focus: keyboard down
+  function focusInput(el) { try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } } }
+
+  // v9.13 typing retry, Duolingo style: the words he had right are fixed text, each missing / wrong word is a small inline input
+  function fillSpec(ex) {
+    const pf = ex.kind === 'type' && ex.prefill; if (!pf) return null;
+    const parts = pf.target.map((w, i) => ({ w, ok: pf.tstate[i] === 'ok' })), blanks = parts.filter(x => !x.ok).length;
+    if (!blanks || blanks === parts.length) return null;
+    return { parts, blanks };
+  }
+  const fillHtml = (fs, ex) => `<p class="retry-note" id="retryNote">✓ The other words are already right. Type the ${fs.blanks > 1 ? fs.blanks + ' missing words' : 'missing word'}.</p><form id="f" autocomplete="off"><div class="fillrow" id="fill" lang="${ex.opts.lang}">${fs.parts.map((x, i) => x.ok ? `<span class="fx">${esc(x.w)}</span>`
+    : `<input class="blank-in" data-i="${i}" type="text" lang="${ex.opts.lang}" style="width:${Math.max(3, strip(x.w).length + 1)}ch" data-min="${Math.max(3, strip(x.w).length + 1)}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Missing word ${i + 1}">`).join('')}</div></form>`;
+  function mountFill(fs, submit) {
+    const ins = [...document.querySelectorAll('#fill .blank-in')], norm = x => strip(Check.clean(x));
+    ins.forEach((el, k) => {
+      const go = d => { const o = ins[k + d]; if (o) { focusInput(o); return true; } return false; };
+      el.setAttribute('enterkeyhint', k === ins.length - 1 ? 'done' : 'next');
+      el.addEventListener('keydown', e => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter') { e.preventDefault(); if (!go(1)) submit(); }
+        else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); if (el.value.trim()) go(1); }
+        else if (e.key === 'Backspace' && !el.value) { if (go(-1)) e.preventDefault(); }
+      });
+      el.addEventListener('input', () => { // pasted / keyboards that skip keydown: a space ends the word
+        const had = /\s$/.test(el.value) && el.value.trim(); el.value = el.value.replace(/\s+/g, '');
+        el.style.width = Math.max(+el.dataset.min, el.value.length + 1) + 'ch'; if (had) go(1);
+      });
+      el.addEventListener('focus', () => setTimeout(keepFooterVisible, 350));
+    });
+    const read = () => fs.parts.map((x, i) => x.ok ? x.w : ((ins.find(el => +el.dataset.i === i) || {}).value || '')).filter(Boolean).join(' ');
+    // whole-sentence speech: the heard words that match a fixed word stay where they are, the other heard words fill the blanks in order
+    const speech = text => {
+      const H = text.replace(/[¿?¡!.,;:“”"]/g, ' ').split(/\s+/).filter(Boolean), T = fs.parts.map(x => norm(x.w));
+      const n = H.length, m = T.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+      for (let a = n - 1; a >= 0; a--) for (let b = m - 1; b >= 0; b--) L[a][b] = fs.parts[b].ok && norm(H[a]) === T[b] ? L[a + 1][b + 1] + 1 : Math.max(L[a + 1][b], L[a][b + 1]);
+      const usedH = new Set(), fill = {}; let a = 0, b = 0;
+      while (a < n && b < m) { if (fs.parts[b].ok && norm(H[a]) === T[b] && L[a][b] === L[a + 1][b + 1] + 1) { usedH.add(a); a++; b++; } else if (L[a + 1][b] >= L[a][b + 1]) a++; else b++; }
+      const rest = H.filter((_, k) => !usedH.has(k)); let r = 0;
+      fs.parts.forEach((x, i) => { if (!x.ok) fill[i] = rest[r++] || ''; });
+      ins.forEach(el => { el.value = fill[el.dataset.i] || ''; el.style.width = Math.max(+el.dataset.min, el.value.length + 1) + 'ch'; });
+    };
+    return { read, speech, first: () => ins[0], ins };
+  }
   function renderExercise(entry, ex) {
     closeHint(); document.querySelectorAll('.tile-ghost').forEach(n => n.remove());
     let prompt = '';
@@ -890,6 +961,7 @@
     else if (ex.kind === 'build') input = tilesHtml(ex);
     else if (ex.kind === 'speak') input = `<div class="mic-wrap"><button class="mic" id="mic" type="button" aria-label="Tap and say the sentence"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z" fill="currentColor"/></svg><span class="mic-label">Tap to speak</span></button><div class="heard muted" id="heard" aria-live="polite"></div></div>`;
     // v9.2: a wrapping, self-growing textarea (2 → ~6 lines, then scrolls) instead of a one-line input; Return still checks
+    else if (fillSpec(ex)) input = fillHtml(fillSpec(ex), ex);
     else input = `<form id="f" autocomplete="off"><textarea id="ans" class="ans" rows="2" lang="${ex.opts.lang}" placeholder="${esc(ex.placeholder)}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done"></textarea></form>`;
     const cant = ex.audio ? '<button class="cant-listen" id="cantListen" type="button">🔇 No puedo escuchar ahora <span class="muted">· Can’t listen now</span></button>'
       : ex.kind === 'speak' ? '<button class="cant-listen" id="cantSpeak" type="button">🤐 No puedo hablar ahora <span class="muted">· Can’t speak now</span></button>' : '';
@@ -939,16 +1011,12 @@
       });
       return;
     }
-    const inp = document.getElementById('ans'); setTimeout(() => inp.focus(), 50);
-    mountAnswerBox(inp, () => { if (run.answered) return advance(); doCheck(); });
-    const pf = typePrefill(ex); // v9.11: the words he had right are already typed in; each wrong / missing one is a ___ to replace
-    if (pf) {
-      inp.value = pf.text; growBox(inp);
-      inp.form.insertAdjacentHTML('beforebegin', `<p class="retry-note" id="retryNote">✓ The other words are already right. Fill in the ${pf.blanks > 1 ? pf.blanks + ' blanks' : 'blank'} (___).</p>`);
-      setTimeout(() => { try { inp.focus(); inp.setSelectionRange(pf.a, pf.b); } catch (e) { /* ignore */ } }, 90);
-    }
-    voiceType(inp, ex.opts.lang, () => run.answered, pf ? pf.text : '');
-    const doCheck = () => { stopRec(); const v = inp.value.replace(/[\r\n]+/g, ' '); if (!v.trim()) return; let r = ex.alts ? Check.checkAlt(v, ex.answers, ex.opts, ex.alts) : Check.check(v, ex.answers, ex.opts); if (r.result === 'wrong' && ex.orders && ex.orders.length) r = Check.checkOrder(v, ex.answers, ex.opts, ex.orders); ex.matched = r.result === 'alt' ? null : r.answer; ex.res = r; answer(entry, ex, r.result, v); };
+    const fs = fillSpec(ex), fill = fs ? mountFill(fs, () => { if (run.answered) return advance(); doCheck(); }) : null;
+    const inp = fill ? null : document.getElementById('ans');
+    if (fill) focusInput(fill.first()); else { focusInput(inp); mountAnswerBox(inp, () => { if (run.answered) return advance(); doCheck(); }); } // v9.13: focused right here, inside the tap that drew it
+    if (fill) voiceType({ get: () => '', set: t => fill.speech(t) }, ex.opts.lang, () => run.answered, '');
+    else voiceType({ get: () => inp.value, set: v => { inp.value = v; growBox(inp); } }, ex.opts.lang, () => run.answered, '');
+    const doCheck = () => { stopRec(); const v = (fill ? fill.read() : inp.value).replace(/[\r\n]+/g, ' '); if (!v.trim()) return; let r = ex.alts ? Check.checkAlt(v, ex.answers, ex.opts, ex.alts) : Check.check(v, ex.answers, ex.opts); if (r.result === 'wrong' && ex.orders && ex.orders.length) r = Check.checkOrder(v, ex.answers, ex.opts, ex.orders); ex.matched = r.result === 'alt' ? null : r.answer; ex.res = r; answer(entry, ex, r.result, v); };
     document.getElementById('f').onsubmit = e => { e.preventDefault(); if (run.answered) return advance(); doCheck(); };
     document.getElementById('check').onclick = () => run.answered ? advance() : doCheck();
     document.getElementById('skip').onclick = () => {
@@ -982,7 +1050,7 @@
     const visBottom = vv.offsetTop + vv.height, over = Math.round(f.getBoundingClientRect().bottom - visBottom);
     if (over > 1 && window.innerHeight - visBottom > 80) { // keyboard is up
       f.style.transform = `translateY(${-over}px)`;
-      const a = document.getElementById('ans'); if (a) { const top = f.getBoundingClientRect().top, ar = a.getBoundingClientRect(); if (ar.bottom > top - 8) window.scrollBy(0, ar.bottom - top + 16); }
+      const a = document.getElementById('ans') || document.getElementById('fill'); if (a) { const top = f.getBoundingClientRect().top, ar = a.getBoundingClientRect(); if (ar.bottom > top - 8) window.scrollBy(0, ar.bottom - top + 16); }
     }
   }
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', keepFooterVisible); window.visualViewport.addEventListener('scroll', keepFooterVisible); }
@@ -1154,15 +1222,15 @@
     const a = parts.slice(0, parts.indexOf('___')).join(' ').length + (parts.indexOf('___') ? 1 : 0);
     return { text: parts.join(' '), blanks, a, b: a + 3 };
   }
-  function voiceType(inp, lang, locked, seed) { // the words appear in the box as he speaks; he can edit them before Check
+  function voiceType(box, lang, locked, seed) { // the words appear in the box as he speaks; he can edit them before Check
     if (!document.getElementById('vmic')) return;
     let base = '', lastVoice = seed || ''; // (a prefilled retry line is replaced, not added to, by what he says)
-    const put = t => { inp.value = oneLine(base + t); growBox(inp); };
+    const put = t => box.set(oneLine(base + t));
     // a second try replaces the first one (unless he edited it); text he typed himself stays and the speech is added after it
-    const start = () => { if (h.started) return; h.started = true; const v = inp.value.trim(); base = v && v !== lastVoice ? v + ' ' : ''; };
+    const start = () => { if (h.started) return; h.started = true; const v = box.get().trim(); base = v && v !== lastVoice ? v + ' ' : ''; };
     const h = { locked, text: '',
       interim: t => { start(); put(t); },
-      done: t => { start(); put(t); lastVoice = inp.value.trim(); h.started = false; const n = document.getElementById('vheard'); if (n) n.innerHTML = 'Edit it if needed, then tap <b>Check</b>.'; } };
+      done: t => { start(); put(t); lastVoice = box.get().trim(); h.started = false; const n = document.getElementById('vheard'); if (n) n.innerHTML = 'Edit it if needed, then tap <b>Check</b>.'; } };
     document.getElementById('vmic').addEventListener('pointerdown', () => { h.started = false; }, true);
     mountVoice(lang, h);
   }
@@ -1232,8 +1300,9 @@
     bindSpeak();
     if (ex.kind === 'build') setTimeout(() => { try { fb.scrollIntoView({ block: 'nearest', behavior: S.settings.anim === false ? 'auto' : 'smooth' }); } catch (e) {} }, 40); // v9.6: the verdict + note is in view under a tall word bank
     const inp = document.getElementById('ans'); if (inp) inp.readOnly = true;
+    document.querySelectorAll('#fill .blank-in').forEach(b => { b.readOnly = true; });
     setBar(runFrac()); { const c = document.querySelector('.topbar .count'), rc = runCounts(); if (c) c.textContent = `${rc.done}/${rc.n}`; }
-    const chosen = ex.kind === 'mc' ? app.querySelector(ok ? '.opt.right' : '.opt.wrong') : ex.kind === 'build' ? document.getElementById('line') : ex.kind === 'speak' ? document.getElementById('mic') : inp;
+    const chosen = ex.kind === 'mc' ? app.querySelector(ok ? '.opt.right' : '.opt.wrong') : ex.kind === 'build' ? document.getElementById('line') : ex.kind === 'speak' ? document.getElementById('mic') : (inp || document.getElementById('fill'));
     if (ex.flip) flipCard(true); // the card turns over after Check too, so the Spanish is on the card
     if (ex.kind === 'speak') { const m = document.getElementById('mic'); if (m) m.disabled = true; }
     if (ok) FX.correct([chosen, fb.querySelector('.feedback')]); else FX.miss([chosen]);
@@ -1251,8 +1320,12 @@
     };
     const ez = document.getElementById('easy');
     if (ez) ez.onclick = () => { if (performance.now() - lastStep < guardMs()) return; const prev = S.items[entry.id]; S.items[entry.id] = SRS.markKnown(S.items[entry.id], Date.now(), 120); hideEasy(entry.id, prev, []); advance(); };
-    if (ok && (result === 'exact' || result === 'accent' || result === 'agree') && S.settings.autoAdvance && run.mode !== 'placement') run.timer = setTimeout(advance, ex.res && ex.res.numbers ? 1800 : 900);
-    else setTimeout(() => document.getElementById('next') && document.getElementById('next').focus(), 30);
+    const auto = ok && (result === 'exact' || result === 'accent' || result === 'agree') && S.settings.autoAdvance && run.mode !== 'placement';
+    if (auto) run.timer = setTimeout(advance, ex.res && ex.res.numbers ? 1800 : 900);
+    // v9.13: the next drill needs the keyboard -> keep it up (hidden proxy takes the focus inside this tap; the real input takes it over later)
+    const nx = isKb(ex) || ex.kind === 'mc' || ex.kind === 'build' || ex.kind === 'speak' ? peekNext() : null;
+    if (nx && isKb(nx.ex) && kbHold()) setTimeout(() => { try { fb.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } keepFooterVisible(); }, 60);
+    else if (!auto) setTimeout(() => document.getElementById('next') && document.getElementById('next').focus(), 30);
   }
   function advance() { if (!run || !stepOk()) return; clearTimeout(run.timer); stopRec(); closeHint(); run.i++; nextCard(); }
   // ---------- stone builders ----------

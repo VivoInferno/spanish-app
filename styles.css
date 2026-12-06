@@ -295,3 +295,10 @@ footer.has-vmic .btn{padding:14px 10px;font-size:16px;white-space:nowrap}
 .feedback .bad b.marked{color:var(--fg);font-weight:600}
 .feedback .bad b.marked .wrongw,.feedback .bad b.marked .tok.wrongw{color:var(--bad);font-weight:800;background:rgba(185,28,28,.2)}
 @media (prefers-color-scheme:dark){.feedback .bad b.marked .wrongw,.feedback .bad b.marked .tok.wrongw{background:rgba(248,113,113,.28)}}
+
+/* v9.13: Duolingo-style typing retry: right words are fixed text, each missing word is a small inline input */
+.fillrow{display:flex;flex-wrap:wrap;gap:10px 8px;align-items:center;font-size:20px;line-height:1.35;padding:14px 4px;border-bottom:2px solid var(--line);margin-bottom:6px}
+.fillrow .fx{color:var(--ok);font-weight:600;padding:6px 2px}
+.fillrow .blank-in{font:inherit;font-size:20px;box-sizing:content-box;min-width:3ch;padding:6px 8px;border:0;border-bottom:3px solid var(--accent);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--fg);text-align:center;outline:none;-webkit-appearance:none}
+.fillrow .blank-in:focus{background:var(--card);box-shadow:0 0 0 2px var(--accent)}
+.fillrow .blank-in[readonly]{background:transparent;border-bottom-color:var(--line)}
