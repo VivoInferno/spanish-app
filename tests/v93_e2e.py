@@ -21,7 +21,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(500)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.13' and s['items'] == V91['items'] and s['path'] == V91['path'] and s['daily'] == V91['daily']
+        check(await pg.evaluate("__app.version") == 'v9.14' and s['items'] == V91['items'] and s['path'] == V91['path'] and s['daily'] == V91['daily']
               and s['streak'] == V91['streak'] and 'g:costera' in s['parked'], 'v9.2 data → v9.5 losslessly (items, path, daily, streak, g: parks)')
 
         # ---------- 1. accent-insensitive grading in the app ----------
@@ -39,8 +39,8 @@ async def main():
         await pg.wait_for_timeout(500)
         fb_e, cls_e, warn_e, card_e = await answer_as(w['es'])
         same = all(card_a.get(k) == card_e.get(k) for k in ('s', 'd', 'reps', 'lapses', 'state'))
-        check('good' in cls_a and not warn_a and fb_a.startswith('✓ Correct') and 'Spelled:' in fb_a and w['es'] in fb_a,
-              f'"{bare}" for "{w["es"]}": ✓ Correct with a quiet "Spelled: {w["es"]}" (no warning)')
+        check('good' in cls_a and not warn_a and fb_a.startswith('✓ Nice job!') and 'Spelled:' in fb_a and w['es'] in fb_a,
+              f'"{bare}" for "{w["es"]}": ✓ Nice job! with a quiet "Spelled: {w["es"]}" (no warning)')
         check(same and 'Spelled:' not in fb_e, f'FSRS: the accent-free answer is graded exactly like the accented one (s {card_a.get("s")} = {card_e.get("s")}, d {card_a.get("d")} = {card_e.get("d")})')
         if ENGINE == 'webkit':
             await answer_as(bare); await pg.screenshot(path=f'{OUT}/v93-spelled.png')

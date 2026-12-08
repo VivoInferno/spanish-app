@@ -83,7 +83,7 @@ async def main():
         V7 = strip_meta(json.load(open(FIX + 'v7-export.json')))
         ctx = await new_ctx(b, p, V7); page = await ctx.new_page(); page.on('pageerror', lambda e: errors.append(str(e)))
         await page.goto(URL); await page.wait_for_selector('.stone')
-        check(await page.evaluate("__app.version") == 'v9.13', 'app version is v9.5')
+        check(await page.evaluate("__app.version") == 'v9.14', 'app version is v9.5')
         await page.wait_for_timeout(700)
 
         # ---- voice choice ----
@@ -178,7 +178,7 @@ async def main():
         await fresh_entry(page, 'arreglar', 'en2es'); prev = await page.evaluate("__app.state.items['w:arreglar'] || null")
         await page.fill('#ans', 'reparar'); await page.click('#check')
         fb = await page.inner_text('#fb'); cur = await page.evaluate("__app.state.items['w:arreglar']")
-        check('Correct' in fb and 'arreglar is more common' in fb and await page.query_selector('.feedback.good .alt-note') is not None, f'reparar for arreglar: green Correct + Mexican-usage note')
+        check('Nice job' in fb and 'arreglar is more common' in fb and await page.query_selector('.feedback.good .alt-note') is not None, f'reparar for arreglar: green Correct + Mexican-usage note')
         check((prev is None and abs(cur['s'] - 3.7145) < 1e-3) or (prev and cur['lapses'] == prev['lapses']), f'a synonym is FSRS-correct (Good) ({prev} → {cur})')
         await page.screenshot(path=shot('v8-synonym-note'))
         await fresh_entry(page, 'arreglar', 'listen'); await page.fill('#ans', 'reparar'); await page.click('#check')

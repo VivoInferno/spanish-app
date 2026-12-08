@@ -49,7 +49,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.13' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
+        check(await pg.evaluate("__app.version") == 'v9.14' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
               'v9.10 data → v9.11 losslessly (items, path, daily, streak)')
 
         await pg.evaluate("__app.openStone('u3', 2)"); await pg.wait_for_selector('.card'); await pg.wait_for_timeout(250)
@@ -157,8 +157,9 @@ async def main():
         check((await counts(pg))['done'] == c3['done'] + 1, 'dictation retry counts when the full sentence is right')
         # leaving the blank (or a wrong word) in it is still wrong
         await force(pg, dsent, 'listenS'); await pg.fill('#ans', ' '.join(bad)); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.miss'); await go_retry(pg)
-        await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.miss')
-        check(await pg.evaluate("document.querySelectorAll('#fb .tok.wrongw').length") >= 1, 'checking with the ___ still in place is wrong, and shows what is missing')
+        check(await pg.evaluate("document.getElementById('check').disabled"), 'v9.14: Check stays grey while every blank is empty')
+        await pg.fill('#fill .blank-in >> nth=0', 'zzzz'); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.miss')
+        check(await pg.evaluate("document.querySelectorAll('#fb .tok.wrongw').length") >= 1, 'checking with a wrong word / a blank still open still in place is wrong, and shows what is missing')
 
         # ---------- 7. single word / choice drills redo as before ----------
         wsingle = await pg.evaluate("(() => { const w = __app.content.units.flatMap(u => u.words).find(w => w.es.split(' ').length === 1 && !(w.alt || []).length); return {id: w.id, es: w.es}; })()")

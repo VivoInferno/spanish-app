@@ -43,7 +43,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.13' and s['items'] == V95['items'] and s['path'] == V95['path'] and s['daily'] == V95['daily']
+        check(await pg.evaluate("__app.version") == 'v9.14' and s['items'] == V95['items'] and s['path'] == V95['path'] and s['daily'] == V95['daily']
               and s['streak'] == V95['streak'] and s['parked'] == V95['parked'] and s['hidden'] == V95['hidden'] and s['focusLog'] == [],
               'v9.5 data → v9.6 losslessly (items, path, daily, streak, parks, hidden; focusLog = [])')
 
@@ -153,7 +153,7 @@ async def main():
         await pg.click('#ruleClose')
         # typed grammar format: the missing part, accents not graded
         await pg.evaluate("(() => { const r = __app.run; r.answered = false; r.queue[r.i] = Object.assign({}, r.queue[r.i], { itemIdx: 0 }); __app.forceEx('ptype'); })()"); await pg.wait_for_selector('#ans')
-        ty = await pg.evaluate("({ kind: __app.ex.kind, a: __app.ex.answers[0], blank: !!document.querySelector('.prompt .blank'), mic: true })")
+        ty = await pg.evaluate("({ kind: __app.ex.kind, a: __app.ex.answers[0], blank: !!document.querySelector('#clozeCard .cz-in'), mic: true })")
         await pg.fill('#ans', ty['a']); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback')
         check(ty['kind'] == 'type' and ty['blank'] and await pg.query_selector('#fb .feedback.good') is not None and await pg.query_selector('#fb .why') is not None, f'typed grammar drill (type the missing part) grades + explains why ({ty["a"]})')
         await pg.click('#quit'); await pg.wait_for_selector('.stone')

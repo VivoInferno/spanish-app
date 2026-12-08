@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.13'; // keep in sync with CACHE in sw.js (espanol-v9-13)
+  const APP_VERSION = 'v9.14'; // keep in sync with CACHE in sw.js (espanol-v9-14)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -750,12 +750,12 @@
     nextCard(); }
   function nextCard() {
     while (run.i < run.queue.length && run.queue[run.i].id && run.queue[run.i].id.startsWith('w:') && isParked(run.queue[run.i].id) && run.mode !== 'placement') run.i++;
-    if (run.i >= run.queue.length) { finishRun(); return kbSettle(); }
+    if (run.i >= run.queue.length) return finishRun();
     const entry = run.queue[run.i];
-    if (entry.theme) { renderTheme(entry); return kbSettle(); }
-    if (entry.intro) { renderIntro(entry); return kbSettle(); }
-    const show = () => { run.ex = pre && pre.entry === entry ? pre.ex : makeExercise(entry); pre = null; run.answered = false; renderExercise(entry, run.ex); kbSettle(); };
-    if (entry.id.startsWith('p:') && ruleOk() && !S.rulesSeen[entry.id.slice(2)] && IDX.patterns[entry.id.slice(2)].rule) { renderRuleStep(entry.id.slice(2), run.i, show); return kbSettle(); }
+    if (entry.theme) return renderTheme(entry);
+    if (entry.intro) return renderIntro(entry);
+    const show = () => { run.ex = pre && pre.entry === entry ? pre.ex : makeExercise(entry); pre = null; run.answered = false; renderExercise(entry, run.ex); kbWatch(); };
+    if (entry.id.startsWith('p:') && ruleOk() && !S.rulesSeen[entry.id.slice(2)] && IDX.patterns[entry.id.slice(2)].rule) return renderRuleStep(entry.id.slice(2), run.i, show);
     show();
   }
   function finishRun() {
@@ -771,7 +771,7 @@
     const pct = Math.max(0, Math.min(100, 100 * frac)); if (run) run.barPct = pct;
     const el = app.querySelector('.bar span'); if (!el) return; void el.offsetWidth; el.style.width = pct + '%';
   }
-  function bindQuit(onQuit) { bindLp(); document.getElementById('quit').onclick = () => { if (run && run.mode === 'placement' && !confirm('Leave placement? Progress on it will be lost.')) return; hush(); stopRec(); closeHint(); tick(); save(); run = null; story = null; pre = null; kbSettle(); (onQuit || renderHome)(); }; }
+  function bindQuit(onQuit) { bindLp(); document.getElementById('quit').onclick = () => { if (run && run.mode === 'placement' && !confirm('Leave placement? Progress on it will be lost.')) return; hush(); stopRec(); closeHint(); tick(); save(); run = null; story = null; pre = null; (onQuit || renderHome)(); }; }
 
   // ---------- v9.4 grammar teaching layer: rule cards, the 📘 Rule button, "why" after every grammar answer ----------
   const ruleOk = () => !!run && run.mode !== 'placement' && run.mode !== 'test'; // no teaching inside placement or the unit test
@@ -872,21 +872,12 @@
 
 
   // ---------- v9.13 keyboard up by itself ----------
-  // iOS Safari raises the keyboard only for focus() called synchronously inside a tap. So the real input is focused in the same
-  // call stack that renders the drill (Continue / Check / Enter / stone tap all render synchronously). When the drill that
-  // answers a tap is followed by a typing drill that can't be reached by a gesture (auto-advance timer), the tap that answered
-  // focuses a hidden proxy input first, so the keyboard is already up and focus just moves to the real input later.
+  // iOS Safari raises the keyboard only for focus() called synchronously inside a tap. The real input is focused in the same call stack
+  // that renders the drill (Continue / stone tap / Enter all render synchronously), so the keyboard rises WITH the drill. Check
+  // blurs the input so the keyboard drops while the feedback sheet shows (Duolingo flow); no hidden proxy any more. A drill that
+  // follows a correct typed answer is never reached by the auto-advance timer (no tap = no keyboard): Continue is a tap.
   let pre = null; // the next drill, built once ahead of time so we know whether it needs the keyboard
   const isKb = ex => !!ex && ex.kind === 'type';
-  function kbProxy() {
-    let x = document.getElementById('kbProxy');
-    if (!x) {
-      x = document.createElement('input'); x.id = 'kbProxy'; x.type = 'text'; x.tabIndex = -1; x.setAttribute('aria-hidden', 'true'); x.setAttribute('autocapitalize', 'off'); x.setAttribute('autocorrect', 'off'); x.setAttribute('autocomplete', 'off'); x.setAttribute('enterkeyhint', 'next');
-      x.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;font-size:16px;pointer-events:none;caret-color:transparent';
-      document.body.appendChild(x);
-    }
-    return x;
-  }
   function peekNext() {
     if (!run) return null;
     let i = run.i + 1;
@@ -897,8 +888,6 @@
     if (!pre || pre.entry !== e) { try { pre = { entry: e, ex: makeExercise(e) }; } catch (err) { pre = null; } }
     return pre;
   }
-  function kbHold() { try { kbProxy().focus({ preventScroll: true }); return true; } catch (e) { return false; } }
-  function kbSettle() { const x = document.getElementById('kbProxy'); if (x && document.activeElement === x) x.blur(); } // no typing drill took the focus: keyboard down
   function focusInput(el) { try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } } }
 
   // v9.13 typing retry, Duolingo style: the words he had right are fixed text, each missing / wrong word is a small inline input
@@ -925,7 +914,7 @@
         const had = /\s$/.test(el.value) && el.value.trim(); el.value = el.value.replace(/\s+/g, '');
         el.style.width = Math.max(+el.dataset.min, el.value.length + 1) + 'ch'; if (had) go(1);
       });
-      el.addEventListener('focus', () => setTimeout(keepFooterVisible, 350));
+      el.addEventListener('focus', kbWatch);
     });
     const read = () => fs.parts.map((x, i) => x.ok ? x.w : ((ins.find(el => +el.dataset.i === i) || {}).value || '')).filter(Boolean).join(' ');
     // whole-sentence speech: the heard words that match a fixed word stay where they are, the other heard words fill the blanks in order
@@ -949,8 +938,8 @@
     else if (ex.kind === 'mc') prompt = `<div class="prompt">${tokenize(ex.prompt).replace('___', '<span class="blank">___</span>')}</div>`;
     else if (ex.kind === 'speak') prompt = bubble(ex.sayEs, 'es', ex.sayEs);
     else if (ex.kind === 'build') prompt = ex.bigEs ? bubble(ex.bigEs, 'es', ex.bigEs) : bubble(ex.big, 'en');
-    else if (ex.listen) prompt = `<div class="listen"><button class="btn play" id="play">🔊 Play</button><button class="btn secondary" id="slow">🐢 Slow</button></div>`;
-    else if (ex.clozeEs) prompt = `<div class="prompt">${tokenize(ex.clozeEs).replace('_____', '<span class="blank">_____</span>')}</div><div class="muted sub">${esc(ex.sub)}</div>`;
+    else if (ex.listen) prompt = `<div class="bubble-row"><div class="avatar">${AVATAR}</div><div class="bubble listen-bubble"><button class="round-btn" id="play" type="button" aria-label="Play">🔊</button><button class="round-btn slow" id="slow" type="button" aria-label="Slow">🐢</button></div></div>`; // v9.14 Duolingo-style
+    else if (ex.clozeEs) prompt = `<div class="muted sub cz-sub">${esc(ex.sub)}</div>`;
     else if (ex.flip) prompt = `<div class="flipstack"><div class="flip" id="flipCard"><div class="face front"><div class="flip-en">${esc(ex.big)}</div></div><div class="face back"><div class="flip-es">${tokenize(ex.back)}</div><button class="icon speak" data-say="${esc(ex.back)}" aria-label="Play">🔊</button></div></div></div>`;
     else if (ex.bubbleEs) prompt = bubble(ex.bubbleEs, 'es', ex.speakNow);
     else prompt = `<div class="big">${ex.bigW ? wordSpan(ex.bigW, ex.big) : esc(ex.big)}${ex.speakNow ? ` <button class="icon speak" data-say="${esc(ex.speakNow)}">🔊</button>` : ''}</div>`;
@@ -962,16 +951,23 @@
     else if (ex.kind === 'speak') input = `<div class="mic-wrap"><button class="mic" id="mic" type="button" aria-label="Tap and say the sentence"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z" fill="currentColor"/></svg><span class="mic-label">Tap to speak</span></button><div class="heard muted" id="heard" aria-live="polite"></div></div>`;
     // v9.2: a wrapping, self-growing textarea (2 → ~6 lines, then scrolls) instead of a one-line input; Return still checks
     else if (fillSpec(ex)) input = fillHtml(fillSpec(ex), ex);
+    else if (ex.clozeEs) { // v9.14: the sentence sits in the answer card, the blank is an inline input (caret in it)
+      const [pre, post] = ex.clozeEs.split('_____'), w = Math.max(6, strip(ex.answers[0]).length + 2);
+      input = `<form id="f" autocomplete="off"><div class="ans-card cloze-card" id="clozeCard"><span class="cz">${tokenize(pre)}</span><input id="ans" class="cz-in" type="text" lang="${ex.opts.lang}" style="width:${w}ch" data-min="${w}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Missing word"><span class="cz">${tokenize(post || '')}</span></div></form>`;
+    }
     else input = `<form id="f" autocomplete="off"><textarea id="ans" class="ans" rows="2" lang="${ex.opts.lang}" placeholder="${esc(ex.placeholder)}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done"></textarea></form>`;
-    const cant = ex.audio ? '<button class="cant-listen" id="cantListen" type="button">🔇 No puedo escuchar ahora <span class="muted">· Can’t listen now</span></button>'
+    const isType = ex.kind === 'type';
+    const cant = ex.audio ? (isType ? '<button class="cant-listen" id="cantListen" type="button">🔇 Can’t listen now</button>' : '<button class="cant-listen" id="cantListen" type="button">🔇 No puedo escuchar ahora <span class="muted">· Can’t listen now</span></button>')
       : ex.kind === 'speak' ? '<button class="cant-listen" id="cantSpeak" type="button">🤐 No puedo hablar ahora <span class="muted">· Can’t speak now</span></button>' : '';
     const fh = run.focus && ex.pk === run.focus && !run.focusShown ? focusHead(ex.pk, !run.focusCard) : ''; if (fh) run.focusShown = true; // v9.6 header (has its own 📘)
     const ruleBtn = !fh && ex.pk && ruleOk() && IDX.patterns[ex.pk].rule ? `<button class="rule-btn" id="ruleBtn" type="button" data-rule="${esc(ex.pk)}">📘 Rule</button>` : ''; // v9.4
     const label = `<div class="label${ruleBtn ? ' with-rule' : ''}"><span>${run.mode === 'test' ? 'Test · ' : ''}${esc(ex.label)}</span>${ruleBtn}</div>`;
     const vm = ex.kind === 'mc' || ex.kind === 'speak' ? '' : vmicHtml(); // v9.5: say it instead of typing / tapping tiles
-    const foot = ex.kind === 'mc' ? '' : ex.flip ? `<button class="btn secondary" id="skip" aria-label="Flip the card to see the answer">↻ Flip</button>${vm}<button class="btn primary" id="check">Check</button>`
+    // v9.14: typing drills: mic (square) + wide CHECK right above the keyboard, "I don't know" as a quiet link under the card
+    const skipLink = isType ? (ex.flip ? '<button class="skip-link" id="skip" type="button" aria-label="Flip the card to see the answer">↻ Flip the card</button>' : '<button class="skip-link" id="skip" type="button">I don\'t know</button>') : '';
+    const foot = ex.kind === 'mc' ? '' : isType ? `${vm}<button class="btn primary" id="check" disabled>Check</button>`
       : ex.kind === 'speak' ? '<button class="btn secondary" id="skip">I don\'t know</button>' : `<button class="btn secondary" id="skip">I don\'t know</button>${vm}<button class="btn primary" id="check">Check</button>`;
-    app.innerHTML = progressBar() + `<main class="card ex-${ex.kind}${ex.flip ? ' ex-flip' : ''}${hintsOff() ? ' hints-off' : ''}">${fh}${newLabel(prompt)}${label}${prompt}${input}${vm ? '<div class="vheard muted small" id="vheard" aria-live="polite"></div>' : ''}${cant}<div id="fb"></div></main><footer${vm ? ' class="has-vmic"' : ''}>${foot}</footer>`;
+    app.innerHTML = progressBar() + `<main class="card ex-${ex.kind}${ex.flip ? ' ex-flip' : ''}${hintsOff() ? ' hints-off' : ''}">${fh}${newLabel(prompt)}${label}${prompt}${input}${isType && cant ? `<div class="linkrow">${skipLink}${cant}</div>` : skipLink}${vm ? '<div class="vheard muted small" id="vheard" aria-live="polite"></div>' : ''}${isType ? '' : cant}<div id="fb"></div></main><footer class="${vm ? 'has-vmic ' : ''}${isType ? 'kbrow' : ''}">${foot}</footer>`;
     bindQuit(); bindSpeak(); setBar(runFrac());
     if (ex.audio) document.getElementById('cantListen').onclick = e => cantListen(entry, e.currentTarget);
     if (ex.listen) {
@@ -1014,8 +1010,12 @@
     const fs = fillSpec(ex), fill = fs ? mountFill(fs, () => { if (run.answered) return advance(); doCheck(); }) : null;
     const inp = fill ? null : document.getElementById('ans');
     if (fill) focusInput(fill.first()); else { focusInput(inp); mountAnswerBox(inp, () => { if (run.answered) return advance(); doCheck(); }); } // v9.13: focused right here, inside the tap that drew it
-    if (fill) voiceType({ get: () => '', set: t => fill.speech(t) }, ex.opts.lang, () => run.answered, '');
-    else voiceType({ get: () => inp.value, set: v => { inp.value = v; growBox(inp); } }, ex.opts.lang, () => run.answered, '');
+    if (fill) voiceType({ get: () => '', set: t => { fill.speech(t); run.syncCheck && run.syncCheck(); } }, ex.opts.lang, () => run.answered, '');
+    else voiceType({ get: () => inp.value, set: v => { inp.value = v; growBox(inp); run.syncCheck && run.syncCheck(); } }, ex.opts.lang, () => run.answered, '');
+    const chk = document.getElementById('check'); // v9.14: Check stays grey until something is typed (like Duolingo)
+    const syncCheck = () => { if (!run.answered && chk) chk.disabled = !(fill ? fill.ins.some(el => el.value.trim()) : inp.value.trim()); };
+    (fill ? fill.ins : [inp]).forEach(el => el.addEventListener('input', syncCheck));
+    run.syncCheck = syncCheck; syncCheck();
     const doCheck = () => { stopRec(); const v = (fill ? fill.read() : inp.value).replace(/[\r\n]+/g, ' '); if (!v.trim()) return; let r = ex.alts ? Check.checkAlt(v, ex.answers, ex.opts, ex.alts) : Check.check(v, ex.answers, ex.opts); if (r.result === 'wrong' && ex.orders && ex.orders.length) r = Check.checkOrder(v, ex.answers, ex.opts, ex.orders); ex.matched = r.result === 'alt' ? null : r.answer; ex.res = r; answer(entry, ex, r.result, v); };
     document.getElementById('f').onsubmit = e => { e.preventDefault(); if (run.answered) return advance(); doCheck(); };
     document.getElementById('check').onclick = () => run.answered ? advance() : doCheck();
@@ -1029,6 +1029,7 @@
   // v9.2: answer textarea: no newlines (Return submits, pasted line breaks become spaces), grows with its content
   const oneLine = v => v.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ');
   function growBox(inp) {
+    if (inp.tagName === 'INPUT') { inp.style.width = Math.max(+inp.dataset.min || 6, inp.value.length + 2) + 'ch'; return; } // v9.14 inline cloze blank
     const cs = getComputedStyle(inp), max = parseFloat(cs.maxHeight) || 220, bd = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
     inp.style.height = 'auto'; const h = inp.scrollHeight + bd;
     inp.style.height = Math.min(h, max) + 'px'; inp.style.overflowY = h > max + 1 ? 'auto' : 'hidden';
@@ -1039,21 +1040,48 @@
       if (/[\r\n]/.test(inp.value)) { const p = inp.selectionStart, before = oneLine(inp.value.slice(0, p)).length; inp.value = oneLine(inp.value); try { inp.setSelectionRange(before, before); } catch (e) { /* ignore */ } }
       growBox(inp);
     });
-    inp.addEventListener('focus', () => setTimeout(keepFooterVisible, 350));
+    inp.addEventListener('focus', kbWatch);
     growBox(inp);
   }
-  // iOS: the keyboard covers the bottom of the layout viewport. Lift the footer (Check) by exactly the part the visible area
-  // (visualViewport) doesn't show, and keep the answer box above it.
-  function keepFooterVisible() {
-    const vv = window.visualViewport, f = app.querySelector('footer'); if (!vv || !f) return;
-    f.style.transform = '';
-    const visBottom = vv.offsetTop + vv.height, over = Math.round(f.getBoundingClientRect().bottom - visBottom);
-    if (over > 1 && window.innerHeight - visBottom > 80) { // keyboard is up
-      f.style.transform = `translateY(${-over}px)`;
-      const a = document.getElementById('ans') || document.getElementById('fill'); if (a) { const top = f.getBoundingClientRect().top, ar = a.getBoundingClientRect(); if (ar.bottom > top - 8) window.scrollBy(0, ar.bottom - top + 16); }
-    }
+  // v9.14 keyboard lift. iOS keeps the layout viewport at full height when the keyboard opens; only the visual viewport shrinks (and may
+  // pan). So the keyboard's inset = innerHeight - visualViewport.height - visualViewport.offsetTop, written to --kb on <html>; the
+  // sticky footer (Check, I don't know, 🎤) is translated up by it and lands just above the keyboard + its ^ v ✓ bar. v9.9-v9.13
+  // measured the footer once, 350 ms after a focus event, so it missed the keyboard that was already up (hidden proxy input) and the
+  // animation's final size. Now: every visualViewport resize / scroll, focus change, orientation change and every freshly drawn
+  // drill re-measures, and a short poll catches the end of the animation. Fallback: a standalone iOS app whose viewport never reports
+  // the keyboard (nothing resized, a text field focused) assumes a typical keyboard height.
+  const IOS = /iPhone|iPod/.test(navigator.userAgent); // (an iPad may have a hardware keyboard: no guessing there)
+  let kbBaseH = window.innerHeight, kbFocusAt = 0, kbPoll = [];
+  const typingEl = () => { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') ? a : null; };
+  function kbInset() {
+    const vv = window.visualViewport; if (!vv) return 0;
+    let n = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    const ae = document.activeElement, field = ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
+    if (!field) kbBaseH = Math.max(kbBaseH, window.innerHeight); // remember the full-height layout while no keyboard is up
+    if (n < 60 && field && IOS && navigator.standalone && window.innerHeight >= kbBaseH - 40 && Date.now() - kbFocusAt > 700 && Math.abs(vv.height - kbBaseH) < 2) n = Math.round(Math.min(window.innerHeight * 0.4, 340)); // viewport never reported it
+    return n >= 60 ? n : 0; // small insets are browser chrome (URL bar), not the keyboard
   }
+  function keepFooterVisible() {
+    const root = document.documentElement, n = kbInset();
+    root.style.setProperty('--kb', n + 'px'); root.classList.toggle('kb-up', n > 0);
+    const f = app.querySelector('footer'); if (!f || !n) return;
+    // keep the answer box (or the retry blanks) above the lifted footer, scrolling inside the page rather than letting iOS pan it
+    const a = document.getElementById('ans') || document.getElementById('fill'); if (!a) return;
+    const top = f.getBoundingClientRect().top, ar = a.getBoundingClientRect();
+    let want = ar.bottom > top - 8 ? Math.round(ar.bottom - top + 16) : 0;
+    // v9.14: also keep the quiet links under the card ("I don't know", "Can't listen now") above the lifted row when that does not push the prompt off the top
+    const lr = run && !run.answered ? app.querySelector('main .linkrow, main > .skip-link') : null;
+    if (lr) {
+      const need = Math.round(lr.getBoundingClientRect().bottom - top + 10), pr = app.querySelector('main .bubble-row, main .flipstack, main .big, main .cz-sub, main .prompt');
+      const room = pr ? Math.round(pr.getBoundingClientRect().top) : 0;
+      if (need > want && need <= room) want = need;
+    }
+    if (want > 0) window.scrollBy(0, want);
+  }
+  function kbWatch() { kbPoll.forEach(clearTimeout); kbPoll = [0, 60, 150, 300, 500, 800, 1200].map(ms => setTimeout(keepFooterVisible, ms)); } // the keyboard animates for ~0.5 s
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', keepFooterVisible); window.visualViewport.addEventListener('scroll', keepFooterVisible); }
+  window.addEventListener('resize', keepFooterVisible); window.addEventListener('orientationchange', () => { kbBaseH = 0; setTimeout(() => { kbBaseH = window.innerHeight; kbWatch(); }, 350); });
+  document.addEventListener('focusin', () => { kbFocusAt = Date.now(); kbWatch(); }); document.addEventListener('focusout', () => setTimeout(() => { if (!typingEl()) keepFooterVisible(); kbWatch(); }, 50));
   function flipCard(on) { const c = document.getElementById('flipCard'); if (c) c.classList.toggle('flipped', on); }
 
   // ---------- v8 repeat-after-me: microphone + SpeechRecognition (es-MX) ----------
@@ -1251,6 +1279,7 @@
     run.answered = true; lastStep = performance.now();
     closeUndo(); // v9.5: the next answer retires the Undo snackbar (Progress → Recently hidden still has it)
     const ok = result !== 'wrong';
+    if (ex.kind === 'type') { const a = document.activeElement; if (a && a.blur && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) a.blur(); } // v9.14: Check drops the keyboard
     // a one-letter slip, a real synonym (v8 'alt') and (v9.3) any accent / ñ / ü difference count as a normal correct answer;
     // only "close" speech is Hard
     const g = result === 'exact' || result === 'accent' || result === 'typo' || result === 'alt' || result === 'agree' ? 3 : ok ? 2 : 1;
@@ -1278,11 +1307,11 @@
     const ansEs = ex.kind === 'mc' ? (!ex.pick || !!ex.bubbleEn) : !!(ex.opts && ex.opts.lang === 'es'); // v9.2: Spanish answers get tap hints + long-press
     const marks = diff && !ok ? diff.tstate : null;
     const cf = ansEs ? tokenize(correctForm, marks) : marks ? correctForm.split(/\s+/).filter(Boolean).map((w, i) => marks[i] === 'wrong' ? `<span class="wrongw">${esc(w)}</span>` : marks[i] === 'moved' ? `<span class="movedw">${esc(w)}</span>` : esc(w)).join(' ') : esc(correctForm);
-    const head = result === 'alt' ? `<div class="ok">✓ Correct</div><p class="alt-note"><span aria-hidden="true">ℹ️</span> ${esc((ex.res.note || '').replace(/^Correct! /, ''))}${strip(ex.res.answer) !== strip(given) ? ` <span class="muted">Course word: <b>${esc(ex.res.answer)}</b></span>` : ''}</p>`
+    const head = result === 'alt' ? `<div class="ok">✓ Nice job!</div><p class="alt-note"><span aria-hidden="true">ℹ️</span> ${esc((ex.res.note || '').replace(/^Correct! /, ''))}${strip(ex.res.answer) !== strip(given) ? ` <span class="muted">Course word: <b>${esc(ex.res.answer)}</b></span>` : ''}</p>`
       : result === 'close' ? `<div class="ok warn">✓ Close. Full line: <b>${esc(ex.answers[0])}</b>${ex.heard ? `<div class="muted small">Heard: “${esc(ex.heard)}”</div>` : ''}</div>`
-      : result === 'exact' ? `<div class="ok">✓ Correct</div>${orderNote(ex)}${alsoWritten(ex, correctForm, given)}`
-      : result === 'accent' ? `<div class="ok">✓ Correct</div>${ex.res && ex.res.order ? orderNote(ex) : `<div class="muted small spelled">Spelled: ${cf}</div>`}${alsoWritten(ex, correctForm, given)}`
-      : result === 'agree' ? `<div class="ok">✓ Correct</div><div class="muted small spelled natural">Natural: ${cf}</div>${alsoWritten(ex, correctForm, given)}`
+      : result === 'exact' ? `<div class="ok">✓ Nice job!</div>${orderNote(ex)}${alsoWritten(ex, correctForm, given)}`
+      : result === 'accent' ? `<div class="ok">✓ Nice job!</div>${ex.res && ex.res.order ? orderNote(ex) : `<div class="muted small spelled">Spelled: ${cf}</div>`}${alsoWritten(ex, correctForm, given)}`
+      : result === 'agree' ? `<div class="ok">✓ Nice job!</div><div class="muted small spelled natural">Natural: ${cf}</div>${alsoWritten(ex, correctForm, given)}`
       : result === 'typo' ? `<div class="ok typo">✓ Correct, watch the spelling: <b class="fixed">${Check.markFixes(correctForm, ex.res)}</b></div>${alsoWritten(ex, correctForm, given)}`
       : ex.flipped ? `<div class="bad">↻ Flipped: <b>${cf}</b></div>`
       : `<div class="bad">✗ ${ex.kind === 'mc' ? 'Answer' : 'Correct answer'}: <b${marks ? ' class="marked"' : ''}>${cf}</b>${ex.kind === 'speak' && ex.heard ? `<div class="muted small">Heard: “${esc(ex.heard)}”</div>` : ''}</div>`;
@@ -1291,7 +1320,7 @@
     if (diff && !ok && diff.gstate.some(s => s !== 'ok')) more += `<div class="yours muted small">You wrote: ${diff.given.map((w, i) => diff.gstate[i] === 'ok' ? esc(w) : `<span class="gw ${diff.gstate[i]}">${esc(w)}</span>`).join(' ')}</div>`;
     if (rv.es && rv.es !== correctForm) more += `<div class="rv-es"${rv.en ? ` data-en="${esc(rv.en)}"` : ''}>${tokenize(rv.es)} <button class="icon speak" data-say="${esc(ex.speakAfter || rv.es)}">🔊</button></div>`;
     else if (ex.speakAfter || rv.es) more += `<div><button class="icon speak" data-say="${esc(ex.speakAfter || rv.es)}">🔊</button></div>`;
-    if (rv.en) more += `<div class="muted">${esc(rv.en)}</div>`;
+    if (rv.en) more += `<div class="muted meaning"><b>Meaning:</b> ${esc(rv.en)}</div>`;
     if (isPattern && ex.item) more += whyHtml(ex.item, ex.pk, ok, given); // v9.4: why, right or wrong, + why their pick was wrong
     else if (rv.note && !ok) more += `<p class="note">${esc(rv.note)}</p>`;
     if (rv.ex && !ok) more += `<div class="example" data-en="${esc(rv.ex.en)}"><div>${tokenize(rv.ex.es)}</div><div class="muted">${esc(rv.ex.en)}</div></div>`;
@@ -1311,6 +1340,14 @@
     if (!ok && ex.kind === 'type' && given && run.mode !== 'placement') extra.push('<button class="btn secondary" id="override">I was right</button>');
     if (ok && run.mode !== 'placement' && !entry.practice) extra.push('<button class="btn secondary" id="easy">Too easy · hide for months</button>');
     footer.innerHTML = extra.join('') + '<button class="btn primary" id="next">Continue</button>';
+    if (ex.kind === 'type') { // v9.14: the feedback is a sheet that slides up from the bottom (Duolingo): verdict, meaning, why, then Continue
+      const card = document.getElementById('clozeCard') || document.getElementById('fill') || document.getElementById('ans');
+      if (card) card.classList.add(ok ? 'res-good' : 'res-miss');
+      footer.className = 'sheet ' + (ok ? 'ok' : 'bad'); footer.prepend(fb);
+      app.querySelector('main').classList.add('answered-type'); // v9.14: the quiet links under the card go away, the sheet has the actions
+      footer.style.transform = ''; // (the keyboard is dropping; the CSS var takes over again on the next measure)
+      kbWatch();
+    }
     document.getElementById('next').onclick = advance;
     const ov = document.getElementById('override');
     if (ov) ov.onclick = () => {
@@ -1320,12 +1357,11 @@
     };
     const ez = document.getElementById('easy');
     if (ez) ez.onclick = () => { if (performance.now() - lastStep < guardMs()) return; const prev = S.items[entry.id]; S.items[entry.id] = SRS.markKnown(S.items[entry.id], Date.now(), 120); hideEasy(entry.id, prev, []); advance(); };
-    const auto = ok && (result === 'exact' || result === 'accent' || result === 'agree') && S.settings.autoAdvance && run.mode !== 'placement';
+    const auto0 = ok && (result === 'exact' || result === 'accent' || result === 'agree') && S.settings.autoAdvance && run.mode !== 'placement';
+    const nx = auto0 ? peekNext() : null;
+    const auto = auto0 && !(nx && isKb(nx.ex)); // v9.14: into a typing drill only by a Continue tap, so the keyboard rises with it
     if (auto) run.timer = setTimeout(advance, ex.res && ex.res.numbers ? 1800 : 900);
-    // v9.13: the next drill needs the keyboard -> keep it up (hidden proxy takes the focus inside this tap; the real input takes it over later)
-    const nx = isKb(ex) || ex.kind === 'mc' || ex.kind === 'build' || ex.kind === 'speak' ? peekNext() : null;
-    if (nx && isKb(nx.ex) && kbHold()) setTimeout(() => { try { fb.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } keepFooterVisible(); }, 60);
-    else if (!auto) setTimeout(() => document.getElementById('next') && document.getElementById('next').focus(), 30);
+    else setTimeout(() => document.getElementById('next') && document.getElementById('next').focus(), 30);
   }
   function advance() { if (!run || !stepOk()) return; clearTimeout(run.timer); stopRec(); closeHint(); run.i++; nextCard(); }
   // ---------- stone builders ----------
@@ -1522,7 +1558,7 @@
     const finish = () => { story.say.done = true; storyNext(); };
     const show = r => {
       story.say.checked = true; lastStep = performance.now(); const ok = r && r.result !== 'wrong';
-      document.getElementById('fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'miss'}">${ok ? (r.result === 'close' ? '<div class="ok warn">✓ Close</div>' : '<div class="ok">✓ Correct</div>') : `<div class="bad">✗ The line: <b>${esc(line.es)}</b></div>`}${r && r.heard ? `<div class="muted small">Heard: “${esc(r.heard)}”</div>` : ''}</div>`;
+      document.getElementById('fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'miss'}">${ok ? (r.result === 'close' ? '<div class="ok warn">✓ Close</div>' : '<div class="ok">✓ Nice job!</div>') : `<div class="bad">✗ The line: <b>${esc(line.es)}</b></div>`}${r && r.heard ? `<div class="muted small">Heard: “${esc(r.heard)}”</div>` : ''}</div>`;
       const m = document.getElementById('mic'); if (ok) FX.correct([m]); else FX.miss([m]); m.disabled = true;
       foot.innerHTML = '<button class="btn primary" id="next">Continue</button>'; document.getElementById('next').onclick = step(finish);
     };
@@ -1548,7 +1584,7 @@
     const grade = (r) => {
       story.tile.checked = true; lastStep = performance.now();
       const ok = r && r.ok; story.tile.retry = !ok; // v9.5: a missed rebuild comes back at the end
-      document.getElementById('fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'miss'}">${ok ? `<div class="ok">✓ Correct</div>${orderNote({ res: r.full })}` : `<div class="bad">✗ Correct answer: <b>${esc(line.es)}</b></div>`}</div>`;
+      document.getElementById('fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'miss'}">${ok ? `<div class="ok">✓ Nice job!</div>${orderNote({ res: r.full })}` : `<div class="bad">✗ Correct answer: <b>${esc(line.es)}</b></div>`}</div>`;
       if (ok) FX.correct([document.getElementById('line')]); else FX.miss([document.getElementById('line')]);
       if (ok) autoSpeak(line.es, storyVoice(line.s));
       document.getElementById('fb').scrollIntoView({ block: 'nearest' });

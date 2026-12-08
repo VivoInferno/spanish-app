@@ -3,8 +3,8 @@
    word (no ___ to delete): first blank focused, space / Enter moves to the next blank, Enter on the last one checks, the whole
    sentence is graded with the usual tolerance, the mic fills the blanks from the heard words. Tile retry unchanged (v9.11 test).
 2) Every drill that uses the keyboard (typing, dictation, cloze, flip-card typing, retries) has its input focused in the same
-   call stack that draws it (inside the Continue / Check / stone tap) and a hidden proxy keeps the keyboard up between typing
-   drills (also across an auto-advance); non-keyboard drills take no focus and the keyboard goes down.
+   call stack that draws it (inside the Continue / Check / stone tap) and the keyboard drops on Check (no proxy) and comes up with the next drill on Continue
+   (auto-advance into a typing drill is suppressed, a timer is not a tap); non-keyboard drills take no focus and the keyboard goes down.
 Real-iPhone keyboard behaviour can only be confirmed on the phone. Screenshots (WebKit iPhone 15): screens/v913-retry-blanks.png."""
 import asyncio, json, sys, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,8 +34,8 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.13' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
-              'v9.12 data → v9.13 losslessly (items, path, daily, streak)')
+        check(await pg.evaluate("__app.version") == 'v9.14' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
+              'v9.13 data → v9.14 losslessly (items, path, daily, streak)')
         await pg.evaluate("__app.openStone('u3', 2)"); await pg.wait_for_selector('.card'); await pg.wait_for_timeout(250)
         cands = await pg.evaluate("__app.content.units.flatMap(u => u.sentences).filter(s => { const n = s.es.replace(/[¿?¡!.,;:“”\"]/g, '').split(/\\s+/).length; return n >= 5 && n <= 7; })")
         sent = cands[3]; toks = TOK(sent['es']); n = len(toks)
@@ -123,7 +123,7 @@ async def main():
         # answering the picker (a tap) when the next drill is typing: the keyboard is raised in that tap via the proxy
         ans_txt = await pg.evaluate("__app.ex.answer"); await pg.click(f".opt:text-is({json.dumps(ans_txt)})"); await pg.wait_for_selector('#fb .feedback')
         act = await pg.evaluate(ACTIVE)
-        check(act['id'] == 'kbProxy', f"picker answered, next is a typing drill: hidden proxy holds the keyboard up ({act['id']})")
+        check(act['tag'] not in ('TEXTAREA', 'INPUT'), f"picker answered, next is a typing drill: keyboard is down during feedback ({act['tag']})")
         # Continue: the real input is focused synchronously inside the click that draws it
         sync = await pg.evaluate("(() => { document.getElementById('next').click(); const a = document.activeElement; return { id: a.id, kind: __app.ex.kind, proxy: a.id === 'kbProxy' }; })()")
         check(sync['id'] == 'ans' and sync['kind'] == 'type', f"Continue → cloze drill: its box has the focus before the click handler returns ({sync})")
@@ -132,11 +132,11 @@ async def main():
         await pg.click('#next'); await pg.wait_for_timeout(100)
         st = await state(); check(st['kind'] == 'build' and st['act']['tag'] not in ('TEXTAREA', 'INPUT'), f"tile builder: no input focused ({st['act']})")
         await pg.click('#skip'); await pg.wait_for_selector('#fb .feedback.miss')
-        check((await pg.evaluate(ACTIVE))['id'] == 'kbProxy', 'tile drill answered, next is the flip card (typing): keyboard held by the proxy')
+        check((await pg.evaluate(ACTIVE))['tag'] not in ('TEXTAREA', 'INPUT'), 'tile drill answered, next is the flip card (typing): keyboard down while the sheet shows')
         sync = await pg.evaluate("(() => { document.getElementById('next').click(); const a = document.activeElement; return { id: a.id, flip: !!__app.ex.flip }; })()")
         check(sync['id'] == 'ans' and sync['flip'], f'Continue → flip card: its box is focused synchronously ({sync})')
         await pg.fill('#ans', await pg.evaluate("__app.ex.answers[0]")); await pg.keyboard.press('Enter'); await pg.wait_for_selector('#fb .feedback.good')
-        check((await pg.evaluate(ACTIVE))['id'] == 'kbProxy', 'typing answered with Enter, next is dictation: the keyboard stays up (proxy)')
+        check((await pg.evaluate(ACTIVE))['tag'] not in ('TEXTAREA', 'INPUT'), 'typing answered with Enter, next is dictation: keyboard dropped on Check')
         sync = await pg.evaluate("(() => { document.getElementById('next').click(); const a = document.activeElement; return { id: a.id, dict: !!__app.ex.dict }; })()")
         check(sync['id'] == 'ans' and sync['dict'], f'Continue → dictation: box focused synchronously ({sync})')
         check(await pg.evaluate("window.scrollY") == 0, 'no layout jump: the page is not scrolled by the focus')
@@ -145,7 +145,7 @@ async def main():
         check((await pg.evaluate(ACTIVE))['id'] != 'kbProxy', 'dictation answered, next is a picker: keyboard released')
         await pg.click('#next'); await pg.wait_for_timeout(100)
         ans_txt = await pg.evaluate("__app.ex.answer"); await pg.click(f".opt:text-is({json.dumps(ans_txt)})"); await pg.wait_for_selector('#fb .feedback')
-        check((await pg.evaluate(ACTIVE))['id'] == 'kbProxy', 'picker answered, next is typing again: proxy holds the keyboard')
+        check((await pg.evaluate(ACTIVE))['tag'] not in ('TEXTAREA', 'INPUT'), 'picker answered, next is typing again: keyboard down until Continue')
         # auto-advance (no tap after a correct answer): the real input still takes the focus over from the proxy
         await pg.evaluate("__app.state.settings.autoAdvance = true"); await pg.click('#next'); await pg.wait_for_timeout(150)
         check((await pg.evaluate(ACTIVE))['id'] == 'ans', 'Continue → last typing drill focused')
@@ -157,9 +157,12 @@ async def main():
         Q2 = [mk('en2es', 0), mk('en2es', 1), mk('pick', 2)]
         await pg.evaluate(f"(() => {{ const r = __app.run; r.queue = {json.dumps(Q2)}; r.i = 0; r.done = new Set(); r.firstDone = {{}}; r.focus = null; __app.nextCard(); }})()"); await pg.wait_for_timeout(200)
         await pg.fill('#ans', await pg.evaluate("__app.ex.answers[0]")); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.good')
-        held = (await pg.evaluate(ACTIVE))['id']; await pg.wait_for_timeout(1400)
+        held = (await pg.evaluate(ACTIVE))['tag']; await pg.wait_for_timeout(1400)
         st = await state()
-        check(held == 'kbProxy' and st['act']['id'] == 'ans' and st['kind'] == 'type', f"auto-advance: the keyboard was held ({held}), then the next box has the focus ({st['act']['id']})")
+        check(held not in ('TEXTAREA', 'INPUT') and st['act']['id'] == 'next' and await pg.locator('#fb .feedback.good').count() == 1,
+              f"no auto-advance into a typing drill (it is not a tap): keyboard down ({held}), Continue waits ({st['act']['id']})")
+        sync = await pg.evaluate("(() => { document.getElementById('next').click(); const a = document.activeElement; return { id: a.id, kind: __app.ex.kind }; })()")
+        check(sync['id'] == 'ans' and sync['kind'] == 'type', f'Continue taps → next box focused synchronously ({sync})')
         await pg.fill('#ans', await pg.evaluate("__app.ex.answers[0]")); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.good'); await pg.wait_for_timeout(1400)
         st = await state()
         check(st['kind'] == 'mc' and st['act']['tag'] not in ('TEXTAREA', 'INPUT'), f"auto-advance into a picker: no focus, keyboard down ({st['act']})")
@@ -170,7 +173,7 @@ async def main():
         await pg.evaluate(f"(() => {{ const r = __app.run; r.queue = [{{id: 'w:{sent['k']}', ex: 'listenS', sent: {json.dumps(sent)}}}]; r.i = 0; r.done = new Set(); r.firstDone = {{}}; r.focus = null; __app.nextCard(); }})()"); await pg.wait_for_timeout(200)
         await pg.fill('#ans', ' '.join(bad)); await pg.click('#check'); await pg.wait_for_selector('#fb .feedback.miss')
         act = await pg.evaluate(ACTIVE)
-        check(act['id'] == 'kbProxy', f"missed dictation, its retry is next: keyboard held ({act['id']})")
+        check(act['tag'] not in ('TEXTAREA', 'INPUT'), f"missed dictation, its retry is next: keyboard down ({act['tag']})")
         sync = await pg.evaluate("(() => { document.getElementById('next').click(); const a = document.activeElement; return { cls: a.className, i: a.dataset.i, blanks: document.querySelectorAll('#fill .blank-in').length }; })()")
         check(sync['cls'] == 'blank-in' and sync['blanks'] == 2, f"Continue → retry: the first blank is focused synchronously ({sync})")
         await pg.click('#quit'); await pg.wait_for_selector('.stone')

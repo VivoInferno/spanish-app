@@ -31,7 +31,7 @@ input[type=text]:focus{border-color:var(--accent)}
 .feedback.good{background:var(--okbg)}.feedback.miss{background:var(--badbg)}
 .ok{color:var(--ok);font-weight:600}.ok.warn{color:var(--warn)}.bad{color:var(--bad);font-weight:600}
 .rv-es{font-size:18px;margin-top:6px}
-footer{position:sticky;bottom:0;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);flex-wrap:wrap}
+footer{position:sticky;bottom:0;transform:translateY(calc(-1 * var(--kb,0px)));will-change:transform;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);flex-wrap:wrap}
 .btn{flex:1;font-size:17px;font-weight:600;padding:14px 16px;border-radius:12px;border:0;cursor:pointer;text-align:center;font-family:inherit}
 .btn.primary{background:var(--accent);color:#fff}.btn.primary:disabled{opacity:.5}
 .btn.secondary{background:var(--card);color:var(--fg);border:1.5px solid var(--line)}
@@ -302,3 +302,47 @@ footer.has-vmic .btn{padding:14px 10px;font-size:16px;white-space:nowrap}
 .fillrow .blank-in{font:inherit;font-size:20px;box-sizing:content-box;min-width:3ch;padding:6px 8px;border:0;border-bottom:3px solid var(--accent);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--fg);text-align:center;outline:none;-webkit-appearance:none}
 .fillrow .blank-in:focus{background:var(--card);box-shadow:0 0 0 2px var(--accent)}
 .fillrow .blank-in[readonly]{background:transparent;border-bottom-color:var(--line)}
+
+/* v9.14 keyboard lift: --kb = keyboard height (set from visualViewport); footer rides on top of it. With the keyboard up the
+   home-indicator padding is not needed, and scrollIntoView keeps targets clear of the lifted footer. */
+html{scroll-padding-bottom:calc(var(--kb,0px) + 96px)}
+html.kb-up footer{padding-bottom:12px;z-index:5}
+html.kb-up #app{padding-bottom:0}
+html.kb-up #app>main{margin-bottom:var(--kb,0px)} /* room to scroll the answer box above the lifted footer on short screens */
+
+/* ===== v9.14 Duolingo-style typing drills ===== */
+.round-btn{width:48px;height:48px;border-radius:50%;border:2px solid var(--line);background:var(--card);font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent}
+.round-btn:first-child{border-color:var(--accent);color:var(--accent)}
+.listen-bubble{display:flex;gap:12px;align-items:center;min-height:58px}
+.cz-sub{margin:-8px 0 14px}
+textarea.ans,.ans-card,.fillrow{border:2px solid var(--line);border-radius:20px;background:var(--card);color:var(--fg);padding:18px 18px}
+textarea.ans{font-size:22px;min-height:calc(3 * 1.35em + 38px);max-height:calc(7 * 1.35em + 38px)}
+textarea.ans:focus,.ans-card:focus-within,.fillrow:focus-within{border-color:var(--accent)}
+.ans-card{font-size:22px;line-height:1.9;min-height:96px;display:block;padding:14px 18px}
+.ans-card .cz{white-space:pre-wrap}
+.ans-card input.cz-in{font:inherit;font-size:22px;border:0;border-bottom:3px solid var(--accent);border-radius:0;background:transparent!important;box-shadow:none;color:var(--fg);text-align:center;padding:0 4px;margin:0 2px;outline:none;-webkit-appearance:none;box-sizing:content-box;min-width:4ch}
+.fillrow{margin-bottom:0;min-height:96px;align-content:flex-start;border-bottom-width:2px}
+.res-good{border-color:var(--ok)!important;color:var(--ok)!important}.res-good input.cz-in,.res-good .blank-in{color:var(--ok);border-bottom-color:var(--ok)}
+.res-miss{border-color:var(--bad)!important}.res-miss input.cz-in,.res-miss .blank-in{color:var(--bad);border-bottom-color:var(--bad)}
+.skip-link{display:block;margin:16px auto 0;background:none;border:0;color:var(--muted);font:600 14px/1.3 inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase;padding:10px 8px;cursor:pointer}
+/* mic (square, outlined) on the left, a wide CHECK on the right, right above the keyboard */
+footer.kbrow{align-items:stretch;gap:12px}
+footer.kbrow .vmic{flex:0 0 58px;width:58px;min-width:58px;min-height:58px;padding:0;border-radius:16px}
+footer.kbrow .vmic .vmic-label{display:none}
+footer.kbrow #check{flex:1;min-height:58px;font-size:17px;letter-spacing:.08em;text-transform:uppercase;border-radius:16px}
+footer.kbrow #check:disabled{background:var(--line);color:var(--muted);opacity:1}
+/* feedback sheet: slides up from the bottom, verdict + meaning + why, Continue */
+footer.sheet{border-top:0;border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.12);gap:12px;padding-top:16px}
+footer.sheet.ok{background:var(--okbg)}footer.sheet.bad{background:var(--badbg)}
+footer.sheet #fb{flex:1 0 100%;max-height:42vh;overflow-y:auto;animation:sheetup .26s ease-out}
+footer.sheet #fb .feedback{margin:0;padding:0;background:none}
+footer.sheet #next{flex:1 1 100%;min-height:56px;font-size:17px;letter-spacing:.08em;text-transform:uppercase;border-radius:16px}
+footer.sheet.bad #next{background:var(--bad)}
+footer.sheet .btn.secondary{flex:1 1 100%;text-transform:uppercase;letter-spacing:.05em;font-size:15px}
+.meaning{margin-top:6px}
+@keyframes sheetup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.no-anim footer.sheet #fb{animation:none}
+.linkrow{display:flex;flex-wrap:nowrap;justify-content:center;align-items:center;gap:0 18px;margin-top:10px}
+.linkrow .skip-link,.linkrow .cant-listen{margin:0}
+.linkrow .cant-listen{color:var(--muted)}
+main.answered-type .skip-link,main.answered-type .cant-listen,main.answered-type .linkrow{display:none}
