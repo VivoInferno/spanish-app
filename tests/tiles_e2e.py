@@ -38,7 +38,7 @@ async def main():
         page = await ctx.new_page(); errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         await page.goto(URL); await page.wait_for_selector('.stone')
-        check(await page.evaluate("__app.version") == 'v9.14', 'app version is v9.5')
+        check(await page.evaluate("__app.version") == 'v9.15', 'app version is v9.5')
 
         # ---- zoom off ----
         vp = await page.evaluate("document.querySelector('meta[name=viewport]').content")
@@ -81,7 +81,7 @@ async def main():
         await page.evaluate(f"__app.run.queue[__app.run.i] = {{id: 'w:{sent['k']}'}}")
         await page.evaluate(f"__app.forceEx('build', {json.dumps(sent)})"); await page.wait_for_selector('#tiles .tile')
         # y relative to the card's top (a tap may scroll the page; what matters is the bank's place in the layout)
-        bank_y = lambda: page.evaluate("Math.round((document.getElementById('tiles').getBoundingClientRect().y - document.querySelector('main.card').getBoundingClientRect().y) * 10) / 10")
+        bank_y = lambda: page.evaluate("Math.round((document.getElementById('tiles').getBoundingClientRect().y - document.querySelector('main.card').getBoundingClientRect().y + document.querySelector('main.card').scrollTop) * 10) / 10")
         y0 = await bank_y(); ys = []; rows = 0
         ex = await page.evaluate("({tiles: __app.ex.tiles})")
         for k in range(len(ex['tiles'])):

@@ -45,7 +45,7 @@ if (window.speechSynthesis) {
 """
 
 async def new_ctx(b, p, fixture=None, sr=True, device=True):
-    dev = dict(p.devices['iPhone 15']) if ENGINE == 'webkit' else dict(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
+    dev = dict(p.devices['iPhone 15'], viewport={'width': 393, 'height': 852}, screen={'width': 393, 'height': 852}) if ENGINE == 'webkit' else dict(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     ctx = await b.new_context(**dev, timezone_id='America/Mexico_City', service_workers='block')
     await ctx.add_init_script(MOCK_SR if sr else NO_SR); await ctx.add_init_script(MOCK_TTS)
     if device:  # v8/v8.1 device-voice checks: hide the v9 recorded-audio manifest so speech goes through Web Speech
@@ -83,7 +83,7 @@ async def main():
         V7 = strip_meta(json.load(open(FIX + 'v7-export.json')))
         ctx = await new_ctx(b, p, V7); page = await ctx.new_page(); page.on('pageerror', lambda e: errors.append(str(e)))
         await page.goto(URL); await page.wait_for_selector('.stone')
-        check(await page.evaluate("__app.version") == 'v9.14', 'app version is v9.5')
+        check(await page.evaluate("__app.version") == 'v9.15', 'app version is v9.5')
         await page.wait_for_timeout(700)
 
         # ---- voice choice ----

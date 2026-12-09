@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.14'; // keep in sync with CACHE in sw.js (espanol-v9-14)
+  const APP_VERSION = 'v9.15'; // keep in sync with CACHE in sw.js (espanol-v9-15)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -1061,27 +1061,49 @@
     if (n < 60 && field && IOS && navigator.standalone && window.innerHeight >= kbBaseH - 40 && Date.now() - kbFocusAt > 700 && Math.abs(vv.height - kbBaseH) < 2) n = Math.round(Math.min(window.innerHeight * 0.4, 340)); // viewport never reported it
     return n >= 60 ? n : 0; // small insets are browser chrome (URL bar), not the keyboard
   }
-  function keepFooterVisible() {
-    const root = document.documentElement, n = kbInset();
-    root.style.setProperty('--kb', n + 'px'); root.classList.toggle('kb-up', n > 0);
-    const f = app.querySelector('footer'); if (!f || !n) return;
-    // keep the answer box (or the retry blanks) above the lifted footer, scrolling inside the page rather than letting iOS pan it
-    const a = document.getElementById('ans') || document.getElementById('fill'); if (!a) return;
-    const top = f.getBoundingClientRect().top, ar = a.getBoundingClientRect();
-    let want = ar.bottom > top - 8 ? Math.round(ar.bottom - top + 16) : 0;
-    // v9.14: also keep the quiet links under the card ("I don't know", "Can't listen now") above the lifted row when that does not push the prompt off the top
-    const lr = run && !run.answered ? app.querySelector('main .linkrow, main > .skip-link') : null;
-    if (lr) {
-      const need = Math.round(lr.getBoundingClientRect().bottom - top + 10), pr = app.querySelector('main .bubble-row, main .flipstack, main .big, main .cz-sub, main .prompt');
-      const room = pr ? Math.round(pr.getBoundingClientRect().top) : 0;
-      if (need > want && need <= room) want = need;
-    }
-    if (want > 0) window.scrollBy(0, want);
+  // v9.15 "it vibrates like crazy": v9.14 ran the whole measure + scrollBy from every visualViewport resize AND scroll event. The scrollBy
+  // itself fires a visualViewport scroll event, which measured again, which scrolled again (the lifted footer moving changed the
+  // answer box's distance to it), so the page jittered for as long as the keyboard was up. Now the two jobs are separate:
+  //   kbApply  = measure and write --kb / .kb-up. Idempotent (only writes on a real change, with 3 px hysteresis), never scrolls, so
+  //              viewport events can call it freely without a feedback loop. Coalesced to one run per animation frame.
+  //   kbScroll = bring the answer box above the footer. Runs ONLY from kbWatch (a fresh drill or a focus change), at most twice per
+  //              watch, never from a viewport / scroll / resize event, and only for a real gap (>= 6 px).
+  // v9.15b: the page can never scroll (see styles.css), so there is nothing for iOS to pan and nothing to chase. The keyboard height is measured
+  // while the keyboard opens (the first ~1.4 s after a focus change) and then FROZEN: typing, caret moves, viewport wobble and small size
+  // changes are ignored, so Check stays exactly where it first landed. It is only re-measured when the keyboard really opens or closes
+  // (a change of more than 100 px, or no text field focused any more).
+  let kbVal = -1, kbRaf = 0, kbScrolls = 0, kbSettleUntil = 0;
+  const kbStats = window.__kbStats = { applies: 0, scrolls: 0, writes: 0 };
+  function kbApply() {
+    kbStats.applies++;
+    const root = document.documentElement; let n = kbInset();
+    const settling = Date.now() < kbSettleUntil;
+    if (!settling && kbVal > 0 && typingEl()) { if (Math.abs(n - kbVal) <= 100) n = kbVal; } // frozen while a field is focused
+    else if (n > 0 && kbVal > 0 && Math.abs(n - kbVal) < 3) n = kbVal;
+    if (n !== kbVal) { kbVal = n; kbStats.writes++; root.style.setProperty('--kb', n + 'px'); root.classList.toggle('kb-up', n > 0); }
+    return n;
   }
-  function kbWatch() { kbPoll.forEach(clearTimeout); kbPoll = [0, 60, 150, 300, 500, 800, 1200].map(ms => setTimeout(keepFooterVisible, ms)); } // the keyboard animates for ~0.5 s
-  if (window.visualViewport) { window.visualViewport.addEventListener('resize', keepFooterVisible); window.visualViewport.addEventListener('scroll', keepFooterVisible); }
-  window.addEventListener('resize', keepFooterVisible); window.addEventListener('orientationchange', () => { kbBaseH = 0; setTimeout(() => { kbBaseH = window.innerHeight; kbWatch(); }, 350); });
-  document.addEventListener('focusin', () => { kbFocusAt = Date.now(); kbWatch(); }); document.addEventListener('focusout', () => setTimeout(() => { if (!typingEl()) keepFooterVisible(); kbWatch(); }, 50));
+  function kbApplySoon() { if (kbRaf) return; kbRaf = requestAnimationFrame(() => { kbRaf = 0; kbApply(); }); }
+  function kbScroll() {
+    const n = kbApply(); if (!n || kbScrolls >= 2 || !typingEl()) return;
+    // only <main> may scroll, and only when the answer box really is hidden by the footer (a very tall drill); never the page, never while idle
+    const m = app.querySelector(':scope > main'), f = app.querySelector('footer'), a = document.getElementById('ans') || document.getElementById('fill'); if (!m || !f || !a) return;
+    const gap = Math.round(a.getBoundingClientRect().bottom - f.getBoundingClientRect().top + 12);
+    if (gap >= 6 && m.scrollHeight > m.clientHeight) { kbScrolls++; kbStats.scrolls++; m.scrollTop += gap; }
+  }
+  function kbWatch() { kbPoll.forEach(clearTimeout); kbScrolls = 0; kbSettleUntil = Date.now() + 1400; kbPoll = [0, 60, 150, 300, 500, 800, 1200, 1450].map(ms => setTimeout(kbScroll, ms)); } // the keyboard animates for ~0.5 s
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', kbApplySoon); window.visualViewport.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); kbApplySoon(); }); }
+  window.addEventListener('resize', kbApplySoon); window.addEventListener('orientationchange', () => { kbBaseH = 0; setTimeout(() => { kbBaseH = window.innerHeight; kbWatch(); }, 350); });
+  window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); }, { passive: true });
+  document.addEventListener('focusin', () => { kbFocusAt = Date.now(); kbWatch(); }); document.addEventListener('focusout', () => setTimeout(() => { kbWatch(); }, 50));
+  // v9.15b no rubber-band / drag: a touchmove only does anything inside a <main> that can really scroll; pinch and gesture zoom are blocked.
+  document.addEventListener('touchmove', e => {
+    if (e.touches && e.touches.length > 1) return e.preventDefault();
+    const t = e.target, m = t && t.closest ? t.closest('#app > main, .wmenu, .rule-modal, .sheet-scroll, #fb') : null;
+    if (m && m.scrollHeight > m.clientHeight + 1) return; // genuinely scrollable inner area
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
   function flipCard(on) { const c = document.getElementById('flipCard'); if (c) c.classList.toggle('flipped', on); }
 
   // ---------- v8 repeat-after-me: microphone + SpeechRecognition (es-MX) ----------
@@ -2193,7 +2215,7 @@
     makeExercise: e => makeExercise(e), nextCard: () => nextCard(), openRule: p => openRule(p), get content() { return C; }, importBackup: (t) => importBackup(t, true), openStone: (u, i) => openStone(u, i), testQueue: u => testQueue(C.units[IDX.unitIdx[u]]), practiceQueue: u => practiceQueue(C.units[IDX.unitIdx[u]]), reviewQueue: () => reviewQueue(), chooseFocus: (c, f) => chooseFocus(c, f || []), patWeak: pk => patWeak(pk), startReview: () => startReview(), dueIds: () => dueIds(Date.now()), currentPos: () => currentPos(),
     introQueue: u => introQueue(C.units[IDX.unitIdx[u]]), wordPracticeQueue: u => wordPracticeQueue(C.units[IDX.unitIdx[u]]), stoneDone: (u, i) => stoneDone(u, i), STONES: STONES, withTiles: (w, t) => withTiles(w, t), pickStoryTile: u => pickStoryTile(C.units[IDX.unitIdx[u]].story),
     forceEx: (type, sent) => { if (!run || run.answered) return; run.ruleStep = null; const e = run.queue[run.i] = Object.assign({}, run.queue[run.i], { ex: type }, sent ? { sent } : {}); run.ex = makeExercise(e); renderExercise(e, run.ex); },
-    speakPaused: () => speakPaused(), speakOk: () => speakOk(), cantSpeak: () => { const b = document.getElementById('cantSpeak'); if (b) b.click(); }, get voice() { return voice; }, get voice2() { return voice2; }, storyVoice: s => { const v = storyVoice(s); return v && { voice: v.voice && v.voice.name, pitch: v.pitch }; }, pickVoice: () => pickVoice(), gloss: w => gloss(w), pickExercise: (id, rev) => pickExercise(IDX.words[id], rev), unblockSpeech: () => unblockSpeech(), get micFails() { return micFails; }, get recActive() { return !!rec; }, get micOpen() { return micOpen; }, get speechBlocked() { return speechBlocked; }, normalize: raw => normalize(raw), keepFooterVisible: () => keepFooterVisible(), speakables: () => speakables(), speak: (t, slow, spk) => speak(t, slow, spk != null ? storyVoice(spk) : null), unitAudio: u => unitAudio(C.units[IDX.unitIdx[u]]), get recorded() { return useRecorded(); }, recStory: s => storyVoice(s) && storyVoice(s).rec, offlineAudio: () => offlineAudio(),
+    speakPaused: () => speakPaused(), speakOk: () => speakOk(), cantSpeak: () => { const b = document.getElementById('cantSpeak'); if (b) b.click(); }, get voice() { return voice; }, get voice2() { return voice2; }, storyVoice: s => { const v = storyVoice(s); return v && { voice: v.voice && v.voice.name, pitch: v.pitch }; }, pickVoice: () => pickVoice(), gloss: w => gloss(w), pickExercise: (id, rev) => pickExercise(IDX.words[id], rev), unblockSpeech: () => unblockSpeech(), get micFails() { return micFails; }, get recActive() { return !!rec; }, get micOpen() { return micOpen; }, get speechBlocked() { return speechBlocked; }, normalize: raw => normalize(raw), keepFooterVisible: () => { kbWatch(); return kbScroll(); }, speakables: () => speakables(), speak: (t, slow, spk) => speak(t, slow, spk != null ? storyVoice(spk) : null), unitAudio: u => unitAudio(C.units[IDX.unitIdx[u]]), get recorded() { return useRecorded(); }, recStory: s => storyVoice(s) && storyVoice(s).rec, offlineAudio: () => offlineAudio(),
     syncWords: () => syncWords(S), get sync() { return Sync.status(); },
     tick: () => tick(), listenPaused: () => listenPaused(), cantListen: () => { const b = document.getElementById('cantListen'); if (b) b.click(); }, todayMinutes: () => Daily.minutesOn(S.daily, todayKey()), streakNow: () => Daily.current(S.streak, todayKey()) };
   boot();
