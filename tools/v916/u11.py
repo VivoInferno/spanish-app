@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Lucía": "f", "Beto": "m", "Dueño": "m"}
+UNIT = unit("u11", "La mudanza", "Moving house", ["future_simple", "clitic_future"], [
+  W("mudanza", "la mudanza", "move (moving house)", ["move", "moving", "house move", "moving house", "relocation", "the move"], "La mudanza = the move itself. Mudarse = to move (house): me mudo el sábado."),
+  W("empacar", "empacar", "to pack", ["to pack", "pack", "to pack up", "pack up", "to box up"], alt=[("embalar", "Correct! Embalar is understood; for a move Mexicans usually say empacar.")]),
+  W("flete", "el flete", "moving truck / hauling service", ["moving truck", "moving van", "hauling service", "truck", "van", "freight", "moving service", "truck hire"], "In Mexico you hire un flete: a truck (often with helpers) that hauls your things."),
+  W("bodega", "la bodega", "storage unit", ["storage unit", "storage", "storeroom", "warehouse", "storage room", "store room"], "In Mexico una bodega is a storage unit or storeroom (in Spain it's a wine cellar).", alt=[("trastero", "Correct! Trastero is what Spain says; in Mexico a storage unit is una bodega.")]),
+  W("cargar", "cargar", "to load / to carry", ["to load", "load", "to carry", "carry", "to lift", "to load up"]),
+], [
+  S("La mudanza será el sábado temprano.", "The move will be early on Saturday.", "mudanza", "mudanza"),
+  S("¿Cuánto me cobrarían por la mudanza a Oaxaca?", "How much would they charge me for the move to Oaxaca?", "mudanza", "mudanza", d=("¿Cuánto cuesta la mudanza a Oaxaca?", "How much is the move to Oaxaca?")),
+  S("Mañana empacaré los libros y la ropa.", "Tomorrow I'll pack the books and the clothes.", "empacar", "empacaré", h="empacar, yo, future"),
+  S("¿Ya empacaste las cosas de la cocina?", "Did you already pack the kitchen things?", "empacar", "empacaste", h="empacar, tú, past"),
+  S("Contratamos un flete para llevar los muebles.", "We hired a moving truck to take the furniture.", "flete", "flete"),
+  S("El señor del flete dice que llegará a las ocho.", "The moving-truck guy says he'll arrive at eight.", "flete", "flete", d=("El flete llegará a las ocho.", "The moving truck will arrive at eight.")),
+  S("Guardaremos el sofá en una bodega.", "We'll keep the sofa in a storage unit.", "bodega", "bodega"),
+  S("Le dejaré la llave de la bodega al vecino.", "I'll leave the storage-unit key with the neighbor.", "bodega", "bodega", d=("Le dejaré la llave de la bodega.", "I'll leave him the storage-unit key.")),
+  S("¿Me ayudas a cargar el refri?", "Can you help me carry the fridge?", "cargar", "cargar"),
+  S("Los muchachos cargarán todo en una hora.", "The guys will load everything in an hour.", "cargar", "cargarán", h="cargar, ellos, future"),
+], "El día de la mudanza", [
+  L(None, "Lucía se muda el sábado. Su amigo Beto la va a ayudar con la mudanza.", "Lucía is moving on Saturday. Her friend Beto is going to help her with the move."),
+  L("Beto", "¿A qué hora llegará el flete?", "What time will the moving truck arrive?"),
+  L("Lucía", "Llegará a las ocho. Todavía me faltan tres cajas por empacar.", "It'll arrive at eight. I still have three boxes left to pack."),
+  L("Beto", "No te preocupes. Mañana temprano te ayudo a empacarlas.", "Don't worry. Tomorrow morning I'll help you pack them."),
+  L(None, "El sábado, el flete llega a las nueve, con una hora de retraso.", "On Saturday, the truck arrives at nine, an hour late."),
+  L("Lucía", "Los muchachos cargarán los muebles y nosotros llevaremos las cajas.", "The guys will load the furniture and we'll take the boxes."),
+  L("Beto", "¿Y el sofá? No va a caber en el departamento nuevo.", "And the sofa? It won't fit in the new apartment."),
+  L("Lucía", "Lo guardaremos en una bodega cerca de aquí.", "We'll keep it in a storage unit near here."),
+  L(None, "A mediodía llega el dueño del departamento viejo.", "At noon the owner of the old apartment arrives."),
+  L("Dueño", "Señorita, ¿me da las llaves, por favor?", "Miss, could you give me the keys, please?"),
+  L("Lucía", "Claro, se las daré antes de irme.", "Of course, I'll give them to you before I leave."),
+  L(None, "En la tarde todo está en el departamento nuevo, pero las cajas siguen cerradas.", "In the afternoon everything is in the new apartment, but the boxes are still closed."),
+  L("Beto", "¿Cuándo vas a abrir todas estas cajas?", "When are you going to open all these boxes?"),
+  L("Lucía", "Mañana. Hoy pediremos unos tacos y descansaremos.", "Tomorrow. Today we'll order some tacos and rest."),
+], [
+  Q(2, "What time will the moving truck arrive, according to Lucía?", ["At eight", "At nine", "At noon"], k="flete"),
+  Q(7, "Where will they keep the sofa?", ["In a storage unit", "At Beto's house", "In the new apartment"], k="bodega"),
+  Q(10, "Complete: “Claro, ___ daré antes de irme.”", ["se las", "le las", "las se"], p="clitic_future", n="Se las: le (to the owner) turns into se before las (las llaves).", w={"le las": "Le never sits right before las: le becomes se (se las).", "las se": "Wrong order: 'to whom' (se) comes before 'what' (las)."}),
+  Q(13, "What will they do tonight?", ["Order tacos and rest", "Open all the boxes", "Go back to the old apartment"], k="mudanza"),
+])

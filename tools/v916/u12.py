@@ -1,0 +1,41 @@
+from lib import *
+SPEAKERS = {"Técnico": "m"}
+UNIT = unit("u12", "Internet y servicios", "Internet and home services", ["clitic_infinitive"], [
+  W("modem", "el módem", "modem / router", ["modem", "router", "wifi router", "internet box", "wi-fi router"], "Many Mexicans call the whole box el módem, even when it's technically a router.", alt=[("router", "Correct! Router (said 'rúter') is used in Mexico too; many people just say el módem.")]),
+  W("senal", "la señal", "signal / reception", ["signal", "reception", "wifi signal", "coverage", "cell signal"]),
+  W("contratar", "contratar", "to sign up for / to hire", ["to sign up for", "sign up for", "to hire", "hire", "to contract", "to subscribe to", "subscribe to", "to get (a service)", "to sign up"], "Contratar internet = to sign up for internet. Contratar a alguien = to hire someone."),
+  W("tecnico", "el técnico", "technician", ["technician", "tech", "repairman", "installer", "repair person", "service technician"], esAlt=["la técnica"]),
+  W("instalar", "instalar", "to install / to set up", ["to install", "install", "to set up", "set up", "to put in", "to hook up"]),
+], [
+  S("El módem tiene una luz roja.", "The modem has a red light.", "modem", "módem"),
+  S("Voy a reiniciar el módem otra vez.", "I'm going to restart the modem again.", "modem", "módem"),
+  S("Aquí no hay señal en la recámara.", "There's no signal here in the bedroom.", "senal", "señal"),
+  S("Cuando llueve mucho, la señal se va.", "When it rains a lot, the signal drops.", "senal", "señal"),
+  S("Quiero contratar internet para la casa.", "I want to sign up for internet for the house.", "contratar", "contratar"),
+  S("Contraté el paquete de internet y teléfono.", "I signed up for the internet and phone package.", "contratar", "Contraté", h="contratar, yo, past"),
+  S("El técnico viene mañana entre las nueve y las dos.", "The technician is coming tomorrow between nine and two.", "tecnico", "técnico", d=("El técnico viene mañana.", "The technician is coming tomorrow.")),
+  S("El técnico me lo va a cambiar hoy.", "The technician is going to change it for me today.", "tecnico", "técnico", d=("El técnico me lo cambia.", "The technician changes it for me.")),
+  S("¿Me lo pueden instalar el lunes?", "Can you install it for me on Monday?", "instalar", "instalar"),
+  S("Ya vinieron a instalarnos la fibra.", "They already came to install fiber for us.", "instalar", "instalarnos", h="instalar + nos (for us)"),
+], "Sin internet", [
+  L(None, "Andrés lleva dos días sin internet en casa.", "Andrés has been without internet at home for two days."),
+  L(None, "Llama a la compañía y le contesta una ejecutiva.", "He calls the company and an agent answers."),
+  L("Ejecutiva", "Buenas tardes. ¿En qué le puedo ayudar?", "Good afternoon. How can I help you?"),
+  L("Andrés", "No tengo internet. El módem tiene una luz roja.", "I don't have internet. The modem has a red light."),
+  L("Ejecutiva", "¿Ya lo reinició? Le recomiendo apagarlo un minuto.", "Have you restarted it? I recommend turning it off for a minute."),
+  L("Andrés", "Sí, ya lo apagué tres veces y nada.", "Yes, I've already turned it off three times and nothing."),
+  L("Ejecutiva", "Entonces le voy a mandar un técnico. ¿Le parece mañana?", "Then I'll send you a technician. Does tomorrow work for you?"),
+  L("Andrés", "Sí, pero en la tarde, porque en la mañana tengo una junta.", "Yes, but in the afternoon, because I have a meeting in the morning."),
+  L(None, "Al día siguiente llega el técnico y revisa el cable.", "The next day the technician arrives and checks the cable."),
+  L("Técnico", "El problema es el módem. Se lo voy a cambiar ahorita.", "The problem is the modem. I'm going to change it for you right now."),
+  L("Andrés", "¿Me lo puede instalar en la sala? En la recámara no hay señal.", "Can you install it in the living room for me? There's no signal in the bedroom."),
+  L("Técnico", "Claro. Voy a ponérselo junto a la ventana.", "Sure. I'll put it next to the window for you."),
+  L(None, "En diez minutos, la señal llega a toda la casa.", "In ten minutes, the signal reaches the whole house."),
+  L("Andrés", "¡Por fin! ¿Le firmo algo?", "Finally! Do I sign anything for you?"),
+  L("Técnico", "Sí, este comprobante. Le voy a dejar una copia.", "Yes, this receipt. I'll leave you a copy."),
+], [
+  Q(3, "What does the modem show?", ["A red light", "A green light", "No lights at all"], k="modem"),
+  Q(7, "Why does Andrés want the technician in the afternoon?", ["He has a meeting in the morning", "He works at night", "The company closes early"], k="junta"),
+  Q(9, "Complete: “El problema es el módem. ___ voy a cambiar ahorita.”", ["Se lo", "Le lo", "Lo se"], p="clitic_infinitive", n="Se lo voy a cambiar: le (for Andrés) becomes se before lo (el módem), and both go before voy.", w={"Le lo": "Le never sits right before lo: le becomes se (se lo).", "Lo se": "Wrong order: 'to whom' (se) always comes first, then 'what' (lo)."}),
+  Q(11, "Where does the technician put the modem?", ["Next to the window", "In the bedroom", "In the kitchen"], k="instalar"),
+])

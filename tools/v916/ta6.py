@@ -1,0 +1,41 @@
+from lib import *
+SPEAKERS = {"Sr. Castillo": "m"}
+UNIT = unit("ta6", "La visita al terreno", "The site visit", ["subj", "clitic_usted"], [
+  W("recorrido", "el recorrido", "tour / walk-through", ["tour", "walk-through", "walkthrough", "site tour", "visit", "guided tour", "showing"], "Hacer un recorrido = to give or take a tour of the development.", alt=[("tour", "Correct! Tour is used too; in Mexican real estate you'll usually hear un recorrido.")]),
+  W("mojonera", "la mojonera", "boundary marker", ["boundary marker", "survey marker", "corner marker", "lot marker", "marker", "boundary stake", "survey stake", "landmark"], "Las mojoneras are the small concrete markers at the corners of a lot."),
+  W("ubicacion", "la ubicación", "location (pin)", ["location", "location pin", "pin", "address", "map pin", "whereabouts"], "Mandar la ubicación = to send your location pin (on WhatsApp or Google Maps)."),
+  W("acceso", "el acceso", "access / way in", ["access", "way in", "entrance", "access road", "entry"]),
+  W("agendar", "agendar", "to schedule / book", ["to schedule", "schedule", "to book", "book", "to set up", "to make an appointment", "to arrange"], alt=[("programar", "Correct! Programar works; for appointments Mexicans usually say agendar.")]),
+], [
+  S("¿Le gustaría hacer un recorrido por el desarrollo?", "Would you like to take a tour of the development?", "recorrido", "recorrido", d=("¿Le gustaría hacer un recorrido?", "Would you like to take a tour?")),
+  S("El recorrido dura como una hora.", "The tour takes about an hour.", "recorrido", "recorrido"),
+  S("Cada lote tiene una mojonera en cada esquina.", "Each lot has a boundary marker on every corner.", "mojonera", "mojonera", d=("Cada lote tiene una mojonera.", "Each lot has a boundary marker.")),
+  S("Cuando llegue, le enseño las mojoneras del lote.", "When you arrive, I'll show you the lot's boundary markers.", "mojonera", "mojoneras", d=("Le enseño las mojoneras del lote.", "I'll show you the lot's boundary markers.")),
+  S("¿Me comparte su ubicación cuando esté en camino?", "Could you share your location when you're on your way?", "ubicacion", "ubicación", d=("¿Me comparte su ubicación?", "Could you share your location?")),
+  S("Le mando la ubicación por WhatsApp.", "I'll send you the location on WhatsApp.", "ubicacion", "ubicación"),
+  S("El acceso es por la carretera costera.", "The way in is from the coastal highway.", "acceso", "acceso"),
+  S("El acceso a la playa Agua Dulce queda muy cerca.", "The access to Agua Dulce beach is very close.", "acceso", "acceso", d=("El acceso a la playa queda cerca.", "The beach access is close.")),
+  S("¿Qué día le gustaría agendar la visita?", "What day would you like to schedule the visit?", "agendar", "agendar"),
+  S("Agendamos la visita para cuando usted pueda.", "We'll schedule the visit for whenever you can.", "agendar", "Agendamos", h="agendar, nosotros"),
+], "La primera visita", [
+  L(None, "El señor Castillo quiere conocer Tres Aguas. El jueves le escribe a Mariana.", "Mr. Castillo wants to see Tres Aguas. On Thursday he writes to Mariana."),
+  L("Sr. Castillo", "Buenas tardes. ¿Podemos agendar un recorrido para el sábado?", "Good afternoon. Can we schedule a tour for Saturday?"),
+  L("Mariana", "Claro que sí. ¿Le parece a las diez, antes de que haga mucho calor?", "Of course. Does ten work for you, before it gets very hot?"),
+  L("Sr. Castillo", "Perfecto. ¿Me manda la ubicación, por favor?", "Perfect. Could you send me the location, please?"),
+  L("Mariana", "Ahorita se la mando. El acceso es por la carretera costera.", "I'll send it to you right now. The way in is from the coastal highway."),
+  L(None, "El sábado, el señor Castillo le escribe desde el carro.", "On Saturday, Mr. Castillo writes to her from the car."),
+  L("Sr. Castillo", "Ya voy en camino. Creo que llego en veinte minutos.", "I'm on my way. I think I'll arrive in twenty minutes."),
+  L("Mariana", "Muy bien. Cuando llegue a la desviación, me avisa y salgo a recibirlo.", "Great. When you get to the turnoff, let me know and I'll come out to meet you."),
+  L(None, "Empiezan el recorrido en la oficina de ventas y después caminan a los lotes.", "They start the tour at the sales office and then walk to the lots."),
+  L("Sr. Castillo", "¿Cómo sé dónde termina cada lote?", "How do I know where each lot ends?"),
+  L("Mariana", "Por las mojoneras. Cada esquina tiene una, ¿las ve?", "By the boundary markers. Each corner has one, do you see them?"),
+  L("Sr. Castillo", "Sí, ya las veo. ¿Y la playa Agua Dulce queda lejos?", "Yes, I see them now. And is Agua Dulce beach far?"),
+  L("Mariana", "Queda a cinco minutos caminando. En cuanto terminemos aquí, se la enseño.", "It's a five-minute walk. As soon as we finish here, I'll show it to you."),
+  L(None, "Al final del recorrido, el señor Castillo pide el plano del lote.", "At the end of the tour, Mr. Castillo asks for the lot plan."),
+  L("Mariana", "Con gusto. Se lo mando por correo en cuanto llegue a la oficina.", "Gladly. I'll email it to you as soon as I get to the office."),
+], [
+  Q(2, "Why does Mariana suggest ten o'clock?", ["Before it gets very hot", "Because the office opens at ten", "Because the road closes later"], k="agendar"),
+  Q(7, "Complete: “Cuando ___ a la desviación, me avisa y salgo a recibirlo.”", ["llegue", "llega", "llegará"], p="subj", n="Llegue: cuando about a future moment takes the subjunctive (cuando llegue), even though he hasn't arrived yet.", w={"llega": "Llega is for habits or facts (cuando llega, siempre…); this is a future moment, so llegue.", "llegará": "After cuando, Spanish never uses the future tense; use the subjunctive llegue."}),
+  Q(10, "How do you know where each lot ends?", ["By the boundary markers", "By the trees", "By a fence"], k="mojonera"),
+  Q(14, "How will Mariana send the lot plan?", ["By email", "By WhatsApp", "In person on Monday"]),
+], ta=True, note=TA_NOTE)

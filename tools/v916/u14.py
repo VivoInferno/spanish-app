@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Toño": "m", "Carmen": "f"}
+UNIT = unit("u14", "Pedir un favor", "Asking for a favor", ["past_subj", "clitic_imperative"], [
+  W("prestar", "prestar", "to lend", ["to lend", "lend", "to loan", "loan", "to let borrow"], "¿Me prestas…? = Can I borrow…? (literally: will you lend me…?)"),
+  W("encargar", "encargar", "to ask (someone) to get or do", ["to ask someone to get", "to ask someone to do", "to put in charge", "to entrust", "to order", "to ask for", "to give a task", "to ask someone to bring"], "Te encargo unas tortillas = could you pick up some tortillas for me? Mi jefe me encargó el reporte = my boss put me in charge of the report."),
+  W("molestar", "molestar", "to bother", ["to bother", "bother", "to disturb", "disturb", "to annoy", "annoy", "to trouble"]),
+  W("devolver", "devolver", "to give back / return", ["to give back", "give back", "to return", "return", "to pay back", "pay back"]),
+  W("echarlamano", "echar la mano", "to lend a hand", ["to lend a hand", "lend a hand", "to give a hand", "give a hand", "to help out", "help out", "to help"], "Very Mexican: ¿me echas la mano? = can you give me a hand?", alt=[("echar una mano", "Correct! Echar una mano is common too; in Mexico you'll mostly hear echar la mano.")]),
+], [
+  S("¿Me prestas tu taladro el fin de semana?", "Can I borrow your drill this weekend?", "prestar", "prestas", h="prestar, tú", d=("¿Me prestas tu taladro?", "Can I borrow your drill?")),
+  S("Si me prestaras tu carro, te lo devolvería hoy.", "If you lent me your car, I'd give it back to you today.", "prestar", "prestaras", h="prestar, tú, past subjunctive", d=("Si me prestaras el carro…", "If you lent me the car…")),
+  S("Te quería encargar unas tortillas.", "I wanted to ask you to pick up some tortillas.", "encargar", "encargar"),
+  S("Mi jefe me encargó el reporte.", "My boss put me in charge of the report.", "encargar", "encargó", h="encargar, él, past"),
+  S("Perdón que te moleste tan tarde.", "Sorry to bother you so late.", "molestar", "moleste", h="molestar, subjunctive"),
+  S("No quería molestarte, pero necesito tu ayuda.", "I didn't want to bother you, but I need your help.", "molestar", "molestarte"),
+  S("Devuélvemela mañana, por favor.", "Give it back to me tomorrow, please.", "devolver", "Devuélvemela", h="devolver, tú command + me + la"),
+  S("Ya te devolví el dinero que me prestaste.", "I already paid you back the money you lent me.", "devolver", "devolví", h="devolver, yo, past", d=("Ya te devolví el dinero.", "I already paid you back the money.")),
+  S("¿Me echas la mano con la mudanza?", "Can you give me a hand with the move?", "echarlamano", "echas la mano", h="echar la mano, tú"),
+  S("Mis vecinos siempre me echan la mano.", "My neighbors always lend me a hand.", "echarlamano", "echan la mano", h="echar la mano, ellos"),
+], "El taladro", [
+  L(None, "Toño quiere colgar unas repisas, pero no tiene taladro.", "Toño wants to hang some shelves, but he doesn't have a drill."),
+  L(None, "Le escribe a su vecina Carmen.", "He writes to his neighbor Carmen."),
+  L("Toño", "Hola, Carmen. Perdón que te moleste. ¿Me prestas tu taladro?", "Hi, Carmen. Sorry to bother you. Can I borrow your drill?"),
+  L("Carmen", "Claro. Pásate por él cuando quieras.", "Sure. Come by for it whenever you want."),
+  L("Toño", "Gracias. Si pudieras prestármelo hoy, te lo devolvería mañana temprano.", "Thanks. If you could lend it to me today, I'd give it back early tomorrow."),
+  L("Carmen", "Sin problema. Pero devuélvemelo antes de las nueve, porque lo necesito para el trabajo.", "No problem. But give it back to me before nine, because I need it for work."),
+  L(None, "Toño va por el taladro y Carmen le encarga algo más.", "Toño goes to get the drill and Carmen asks him for something else."),
+  L("Carmen", "Oye, ¿te puedo encargar algo? Si vas al centro, ¿me compras unas pilas?", "Hey, can I ask you for something? If you go downtown, can you buy me some batteries?"),
+  L("Toño", "Claro, ahorita te las compro.", "Sure, I'll buy them for you right away."),
+  L(None, "Esa noche, Toño termina las repisas, pero se le rompe una broca.", "That night, Toño finishes the shelves, but a drill bit breaks on him."),
+  L("Toño", "Carmen, perdón. Se me rompió una broca. Te compro otra mañana.", "Carmen, sorry. A drill bit broke on me. I'll buy you another one tomorrow."),
+  L("Carmen", "No te preocupes. Mejor échame la mano el sábado con unas cajas.", "Don't worry. Instead, give me a hand on Saturday with some boxes."),
+  L("Toño", "Con gusto. Para eso son los vecinos.", "Gladly. That's what neighbors are for."),
+  L(None, "Al día siguiente, Toño le devuelve el taladro con una broca nueva y las pilas.", "The next day, Toño gives her back the drill with a new bit and the batteries."),
+], [
+  Q(2, "Why does Toño write to Carmen?", ["To borrow her drill", "To give back her drill", "To invite her to dinner"], k="prestar"),
+  Q(4, "Complete: “Si ___ prestármelo hoy, te lo devolvería mañana temprano.”", ["pudieras", "puedes", "podrías"], p="past_subj", n="Pudieras: si + past subjunctive (pudieras) pairs with the conditional devolvería for a polite 'if you could…' request.", w={"puedes": "Si puedes pairs with a present or future (te lo devuelvo), not with devolvería.", "podrías": "The conditional never goes right after si; use the past subjunctive pudieras."}),
+  Q(7, "What does Carmen ask Toño to buy?", ["Batteries", "A drill bit", "Tortillas"], k="encargar"),
+  Q(12, "What will Toño do on Saturday?", ["Help Carmen with some boxes", "Buy a new drill", "Hang more shelves"]),
+])

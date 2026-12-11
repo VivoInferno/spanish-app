@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Gustavo": "m"}
+UNIT = unit("ta9", "Trabajar con asesores", "Working with brokers", ["reported_speech", "clitic_gerund"], [
+  W("asesor", "el asesor inmobiliario", "real estate agent / broker", ["real estate agent", "broker", "agent", "realtor", "real estate broker", "advisor", "adviser", "realtor agent"], esAlt=["la asesora inmobiliaria"], note="In Mexico agents usually call themselves asesores inmobiliarios; many also say broker."),
+  W("referido", "el referido", "referral (client)", ["referral", "referred client", "referred lead", "lead", "referral client"]),
+  W("fichatecnica", "la ficha técnica", "spec sheet / fact sheet", ["spec sheet", "fact sheet", "data sheet", "specification sheet", "specs", "technical sheet", "one-pager"]),
+  W("cartera", "la cartera", "client portfolio / book of clients", ["client portfolio", "portfolio", "book of clients", "client base", "client list", "book of business", "wallet"], "Cartera de clientes = an agent's book of clients. (Cartera is also a wallet.)"),
+  W("cerrarventa", "cerrar una venta", "to close a sale", ["to close a sale", "close a sale", "to close a deal", "close a deal", "to make a sale", "to close"]),
+], [
+  S("Trabajamos con asesores de toda la costa.", "We work with agents from all along the coast.", "asesor", "asesores"),
+  S("La asesora dijo que tenía dos clientes interesados.", "The agent said she had two interested clients.", "asesor", "asesora", d=("La asesora tiene dos clientes.", "The agent has two clients.")),
+  S("Este cliente es un referido de otro broker.", "This client is a referral from another broker.", "referido", "referido", d=("Este cliente es un referido.", "This client is a referral.")),
+  S("Le estoy mandando la lista de referidos.", "I'm sending you the list of referrals.", "referido", "referidos"),
+  S("¿Me manda la ficha técnica del lote?", "Could you send me the lot's spec sheet?", "fichatecnica", "ficha técnica"),
+  S("Estoy preparándole la ficha técnica.", "I'm preparing the spec sheet for you.", "fichatecnica", "ficha técnica"),
+  S("Ese asesor tiene una cartera muy grande.", "That agent has a very big book of clients.", "cartera", "cartera"),
+  S("Dijo que nos compartiría su cartera de clientes.", "He said he would share his client list with us.", "cartera", "cartera", d=("Nos compartiría su cartera.", "He would share his client list with us.")),
+  S("Queremos cerrar la venta antes de diciembre.", "We want to close the sale before December.", "cerrarventa", "cerrar la venta"),
+  S("Me dijo que ya había cerrado una venta.", "He told me he had already closed a sale.", "cerrarventa", "cerrado", h="cerrar, had done", d=("Ya había cerrado una venta.", "He had already closed a sale.")),
+], "Una llamada con un asesor", [
+  L(None, "Gustavo es asesor inmobiliario en Huatulco. Llama a Mariana por primera vez.", "Gustavo is a real estate agent in Huatulco. He calls Mariana for the first time."),
+  L("Gustavo", "Hola, Mariana. Una clienta mía me dijo que ustedes trabajaban con asesores de otras ciudades.", "Hi, Mariana. A client of mine told me you worked with agents from other cities."),
+  L("Mariana", "Sí, claro. Trabajamos con asesores de toda la costa.", "Yes, of course. We work with agents from all along the coast."),
+  L("Gustavo", "Tengo una cartera de clientes canadienses que buscan lotes cerca del mar.", "I have a book of Canadian clients who are looking for lots near the sea."),
+  L("Mariana", "¡Qué bien! Le estoy mandando la ficha técnica de los lotes disponibles.", "Great! I'm sending you the spec sheet for the available lots."),
+  L("Gustavo", "Gracias. ¿Y cómo funcionan los referidos?", "Thanks. And how do referrals work?"),
+  L("Mariana", "Usted nos manda el referido, lo registramos, y si se cierra la venta, recibe su comisión.", "You send us the referral, we register it, and if the sale closes, you get your commission."),
+  L("Gustavo", "Perfecto. Mis clientes me preguntaron si podían visitar el desarrollo en enero.", "Perfect. My clients asked me if they could visit the development in January."),
+  L("Mariana", "Por supuesto. Dígales que nos avisen una semana antes.", "Of course. Tell them to let us know a week ahead."),
+  L(None, "Una semana después, Gustavo le escribe a Mariana.", "A week later, Gustavo writes to Mariana."),
+  L("Gustavo", "Mariana, mis clientes dijeron que les encantó la ficha técnica. Vienen el quince.", "Mariana, my clients said they loved the spec sheet. They're coming on the fifteenth."),
+  L("Mariana", "¡Excelente! Ya les estoy preparando el recorrido.", "Excellent! I'm already preparing the tour for them."),
+  L("Gustavo", "Gracias. Ojalá podamos cerrar una venta muy pronto.", "Thanks. Hopefully we can close a sale very soon."),
+  L("Mariana", "Ojalá. Lo más importante es que ellos encuentren el lote correcto.", "I hope so. The most important thing is that they find the right lot."),
+], [
+  Q(3, "What kind of clients does Gustavo have?", ["Canadians looking for lots near the sea", "Families looking for houses in town", "Buyers from Oaxaca city"], k="cartera"),
+  Q(6, "When does the agent get his commission?", ["If the sale closes", "When he sends the referral", "After the first tour"], k="referido"),
+  Q(7, "Complete: “Mis clientes me preguntaron si ___ visitar el desarrollo en enero.”", ["podían", "puedan", "podamos"], p="reported_speech", n="Podían: preguntaron si (past) reports their question, so the verb shifts back to the imperfect.", w={"puedan": "Si never takes the present subjunctive; reporting a past question it's si + podían.", "podamos": "Podamos is 'we', and si never takes the present subjunctive."}),
+  Q(11, "What is Mariana preparing for the clients?", ["The tour", "The contract", "A discount"], k="recorrido"),
+], ta=True, note=TA_NOTE)

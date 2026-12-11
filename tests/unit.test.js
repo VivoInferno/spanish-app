@@ -150,8 +150,9 @@ t('Edit streak: today counted only if a lesson was done today', () => {
 
 // ---- v6: Batch 1 (syllabus units 1-15)
 const norm = x => String(x).toLowerCase().normalize('NFC').replace(/[…]|\.\.\./g, ' ').replace(/[¿?¡!.,;:“”"]/g, ' ').replace(/\s+/g, ' ').trim();
-t('B1 path has syllabus units 1-15 in order, Tres Aguas at every third stop', () => {
-  const titles = ['Trámites y mandados', 'La casa y las reparaciones', 'Primer mensaje por WhatsApp', 'El trabajo', 'De viaje', 'El proyecto en 30 segundos', 'La salud', 'En el mercado', '¿Dónde queda Tres Aguas?', 'El banco', 'La colonia y los vecinos', 'Lotes disponibles', 'El coche y el taller', 'Costumbres en la mesa', 'Cómo es el lote'];
+t('B1 path has syllabus units 1-30 in order, Tres Aguas at every third stop (v9.16 adds 16-30)', () => {
+  const titles = ['Trámites y mandados', 'La casa y las reparaciones', 'Primer mensaje por WhatsApp', 'El trabajo', 'De viaje', 'El proyecto en 30 segundos', 'La salud', 'En el mercado', '¿Dónde queda Tres Aguas?', 'El banco', 'La colonia y los vecinos', 'Lotes disponibles', 'El coche y el taller', 'Costumbres en la mesa', 'Cómo es el lote',
+    'La mudanza', 'Internet y servicios', 'La visita al terreno', 'Paquetes y envíos', 'Pedir un favor', 'Apartar un lote', 'La temporada de lluvias', 'Las noticias', 'Los servicios del fraccionamiento', 'Una queja', 'Buscar trabajo', 'Trabajar con asesores', 'La obra en casa', 'Organizar una fiesta', 'Seguimiento al cliente'];
   assert.deepEqual(PATH.map(u => u.title), titles);
   PATH.forEach((u, i) => assert.equal(!!u.ta, (i + 1) % 3 === 0, u.id + ' Tres Aguas flag'));
   assert.equal(new Set(C.units.map(u => u.id)).size, C.units.length);

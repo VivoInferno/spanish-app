@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Albañil": "m"}
+UNIT = unit("u15", "La temporada de lluvias", "Rainy season", ["hace_tiempo"], [
+  W("aguacero", "el aguacero", "downpour", ["downpour", "rainstorm", "heavy rain", "cloudburst", "storm", "shower"], alt=[("chaparrón", "Correct! Chaparrón is understood; in Mexico a sudden downpour is usually un aguacero.")]),
+  W("inundarse", "inundarse", "to flood", ["to flood", "flood", "to get flooded", "to be flooded", "get flooded"]),
+  W("gotera", "la gotera", "roof leak / drip", ["leak", "roof leak", "drip", "leaking roof", "leak in the roof"], "Una gotera drips from the roof or ceiling; una fuga is a leak in a pipe."),
+  W("apagon", "el apagón", "blackout / power outage", ["blackout", "power outage", "power cut", "outage", "power failure"], alt=[("corte de luz", "Correct! Corte de luz is common too; un apagón is the everyday word for a blackout.")]),
+  W("impermeabilizar", "impermeabilizar", "to waterproof (a roof)", ["to waterproof", "waterproof", "to seal the roof", "to seal", "to waterproof the roof"], "Mexican flat roofs get impermeabilizante before the rains, usually every few years."),
+], [
+  S("Anoche cayó un aguacero tremendo.", "Last night there was a huge downpour.", "aguacero", "aguacero"),
+  S("Hace una hora que empezó el aguacero.", "The downpour started an hour ago.", "aguacero", "aguacero"),
+  S("La calle se inunda cada vez que llueve.", "The street floods every time it rains.", "inundarse", "inunda", h="inundarse, la calle", d=("La calle se inunda mucho.", "The street floods a lot.")),
+  S("Se nos inundó la cochera.", "Our garage flooded.", "inundarse", "inundó", h="inundarse, past"),
+  S("El plomero dice que la gotera no es una fuga.", "The plumber says the drip isn't a pipe leak.", "gotera", "gotera", d=("La gotera no es una fuga.", "The drip isn't a pipe leak.")),
+  S("Hace tres semanas que tenemos esa gotera.", "We've had that roof leak for three weeks.", "gotera", "gotera"),
+  S("Llevamos dos horas con el apagón.", "We've been in the blackout for two hours.", "apagon", "apagón"),
+  S("Hubo un apagón en toda la colonia.", "There was a blackout in the whole neighborhood.", "apagon", "apagón"),
+  S("Hay que impermeabilizar el techo antes de junio.", "We have to waterproof the roof before June.", "impermeabilizar", "impermeabilizar", d=("Hay que impermeabilizar el techo.", "We have to waterproof the roof.")),
+  S("Impermeabilizamos la azotea hace dos años.", "We waterproofed the roof two years ago.", "impermeabilizar", "Impermeabilizamos", h="impermeabilizar, nosotros, past"),
+], "Cuatro días de lluvia", [
+  L(None, "Es septiembre en Puerto Escondido. Hace cuatro días que no para de llover.", "It's September in Puerto Escondido. It hasn't stopped raining for four days."),
+  L("Elena", "Rodrigo, ¡hay una gotera en la sala!", "Rodrigo, there's a leak in the living room!"),
+  L("Rodrigo", "¿Otra vez? Hace un año que impermeabilizamos el techo.", "Again? We waterproofed the roof a year ago."),
+  L("Elena", "Pues ya no sirve. Trae una cubeta, por favor.", "Well, it doesn't work anymore. Bring a bucket, please."),
+  L(None, "En la tarde cae un aguacero tremendo y se va la luz.", "In the afternoon a huge downpour hits and the power goes out."),
+  L("Rodrigo", "Llevamos dos horas con el apagón. Se me va a acabar la pila del celular.", "We've been in the blackout for two hours. My phone battery is going to die."),
+  L("Elena", "Y la calle ya se inundó. No podemos sacar el carro.", "And the street has already flooded. We can't take the car out."),
+  L(None, "Al día siguiente sale el sol. Un albañil viene a revisar el techo.", "The next day the sun comes out. A builder comes to check the roof."),
+  L("Albañil", "Su impermeabilizante ya está muy viejo. ¿Hace cuánto que lo pusieron?", "Your waterproofing is very old. How long ago did you put it on?"),
+  L("Rodrigo", "Hace un año, más o menos.", "About a year ago."),
+  L("Albañil", "Entonces era de mala calidad. Hay que impermeabilizar todo otra vez.", "Then it was poor quality. The whole thing has to be waterproofed again."),
+  L("Elena", "¿Y cuánto nos cobraría?", "And how much would you charge us?"),
+  L("Albañil", "Unos ocho mil pesos. Si quieren, empiezo mañana, antes del próximo aguacero.", "About eight thousand pesos. If you want, I'll start tomorrow, before the next downpour."),
+  L("Rodrigo", "Sí, por favor. Ya no queremos más goteras.", "Yes, please. We don't want any more leaks."),
+], [
+  Q(1, "What's the problem in the living room?", ["A leak from the roof", "A broken window", "No electricity"], k="gotera"),
+  Q(2, "Complete: “¿Otra vez? ___ un año que impermeabilizamos el techo.”", ["Hace", "Desde", "Hay"], p="hace_tiempo", n="Hace + time + que: hace un año que impermeabilizamos = we waterproofed it a year ago.", w={"Desde": "Desde needs a starting point (desde enero), not a length of time + que.", "Hay": "Hay means 'there is'; for time ago Spanish uses hace."}),
+  Q(6, "Why can't they take the car out?", ["The street has flooded", "There's no gas", "The car broke down"]),
+  Q(12, "When can the builder start?", ["Tomorrow", "Next month", "In a year"]),
+])

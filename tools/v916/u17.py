@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Gerente": "m", "Empleada": "f"}
+UNIT = unit("u17", "Una queja", "Making a complaint", ["connectors"], [
+  W("queja", "la queja", "complaint", ["complaint", "grievance", "claim"], "Poner una queja = to make a complaint. Quejarse = to complain."),
+  W("reembolso", "el reembolso", "refund", ["refund", "reimbursement", "money back", "repayment"], alt=[("devolución", "Correct! Devolución is fine; for money back Mexicans often say el reembolso.")]),
+  W("garantia", "la garantía", "warranty", ["warranty", "guarantee", "warrantee"]),
+  W("gerente", "el gerente", "manager", ["manager", "store manager", "general manager", "boss"], esAlt=["la gerente"], alt=[("encargado", "Correct! El encargado is the person in charge of a shop; el gerente is the manager.")]),
+  W("factura", "la factura", "invoice / tax receipt", ["invoice", "tax receipt", "bill", "receipt", "tax invoice"], "In Mexico una factura is the official tax invoice (CFDI) you ask for with your RFC."),
+], [
+  S("Quiero poner una queja, por favor.", "I'd like to make a complaint, please.", "queja", "queja"),
+  S("Puse una queja, pero nadie me contestó.", "I made a complaint, but nobody answered me.", "queja", "queja"),
+  S("Pedí un reembolso, así que espero respuesta.", "I asked for a refund, so I'm waiting for an answer.", "reembolso", "reembolso"),
+  S("Aunque tenía el recibo, no me dieron el reembolso.", "Even though I had the receipt, they didn't give me the refund.", "reembolso", "reembolso", d=("No me dieron el reembolso.", "They didn't give me the refund.")),
+  S("La licuadora todavía tiene garantía.", "The blender is still under warranty.", "garantia", "garantía"),
+  S("Sin embargo, la garantía no cubre golpes.", "However, the warranty doesn't cover damage from knocks.", "garantia", "garantía"),
+  S("¿Puedo hablar con el gerente, por favor?", "Can I speak with the manager, please?", "gerente", "gerente"),
+  S("El gerente fue muy amable; por eso regresé.", "The manager was very kind; that's why I came back.", "gerente", "gerente", d=("Por eso regresé con el gerente.", "That's why I went back to the manager.")),
+  S("¿Me puede dar una factura?", "Could you give me an invoice?", "factura", "factura"),
+  S("Además, necesito la factura para el contador.", "Also, I need the invoice for the accountant.", "factura", "factura"),
+], "La licuadora", [
+  L(None, "La señora Pérez compró una licuadora hace un mes, pero ya no funciona.", "Mrs. Pérez bought a blender a month ago, but it doesn't work anymore."),
+  L(None, "Va a la tienda con la caja y el recibo.", "She goes to the store with the box and the receipt."),
+  L("Sra. Pérez", "Buenas tardes. Quiero poner una queja. Esta licuadora ya no prende.", "Good afternoon. I'd like to make a complaint. This blender won't turn on anymore."),
+  L("Empleada", "Lo siento. ¿Todavía tiene garantía?", "I'm sorry. Is it still under warranty?"),
+  L("Sra. Pérez", "Sí, tiene un año de garantía, así que quiero un reembolso.", "Yes, it has a one-year warranty, so I want a refund."),
+  L("Empleada", "Aunque tenga garantía, no hacemos reembolsos. Solo cambios.", "Even if it's under warranty, we don't do refunds. Only exchanges."),
+  L("Sra. Pérez", "Pero yo no quiero otra igual. ¿Puedo hablar con el gerente?", "But I don't want another one like it. Can I speak with the manager?"),
+  L(None, "Cinco minutos después llega el gerente.", "Five minutes later the manager arrives."),
+  L("Gerente", "Buenas tardes, señora. ¿Qué pasó con la licuadora?", "Good afternoon, ma'am. What happened with the blender?"),
+  L("Sra. Pérez", "Está descompuesta y solo tiene un mes. Además, es la segunda que compro aquí.", "It's broken and it's only a month old. Also, it's the second one I've bought here."),
+  L("Gerente", "Tiene razón. Normalmente solo hacemos cambios; sin embargo, en su caso le hacemos el reembolso.", "You're right. Normally we only do exchanges; however, in your case we'll give you the refund."),
+  L("Sra. Pérez", "Muchas gracias. ¿Me puede dar una factura también?", "Thank you very much. Could you give me an invoice too?"),
+  L("Gerente", "Claro, ahorita se la imprimo.", "Of course, I'll print it for you right now."),
+  L(None, "La señora Pérez sale contenta, aunque ahora necesita otra licuadora.", "Mrs. Pérez leaves happy, although now she needs another blender."),
+], [
+  Q(2, "Why is Mrs. Pérez at the store?", ["Her blender doesn't work", "She wants to buy a blender", "She lost her receipt"], k="queja"),
+  Q(5, "What does the employee say the store does?", ["Only exchanges", "Only refunds", "Only repairs"], k="reembolso"),
+  Q(10, "Complete: “Normalmente solo hacemos cambios; ___, en su caso le hacemos el reembolso.”", ["sin embargo", "por eso", "así que"], p="connectors", n="Sin embargo = however: it turns the idea around (usually only exchanges, but for her a refund).", w={"por eso": "Por eso = that's why; it would say the refund happens because they only do exchanges.", "así que": "Así que = so; it introduces a result, not a contrast."}),
+  Q(12, "What will the manager print?", ["An invoice", "A discount coupon", "A new warranty"], k="factura"),
+])

@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Lic. Ruiz": "f"}
+UNIT = unit("u18", "Buscar trabajo", "Looking for a job", ["indirect_q"], [
+  W("entrevista", "la entrevista", "interview", ["interview", "job interview"]),
+  W("sueldo", "el sueldo", "salary / pay", ["salary", "pay", "wage", "wages", "income", "paycheck"], alt=[("salario", "Correct! Salario is fine; in everyday talk Mexicans say el sueldo.")]),
+  W("curriculum", "el currículum", "résumé / CV", ["resume", "résumé", "cv", "curriculum vitae", "curriculum"], alt=[("CV", "Correct! CV is common too; Mexicans usually say el currículum.")]),
+  W("prestaciones", "las prestaciones", "job benefits", ["benefits", "job benefits", "perks", "employee benefits", "fringe benefits"], "Las prestaciones = benefits like health insurance (IMSS), aguinaldo and vacation days."),
+  W("vacante", "la vacante", "job opening / vacancy", ["job opening", "opening", "vacancy", "position", "job", "open position"]),
+], [
+  S("Mañana tengo una entrevista en un hotel.", "Tomorrow I have an interview at a hotel.", "entrevista", "entrevista"),
+  S("En la entrevista me preguntaron si hablaba inglés.", "In the interview they asked me if I spoke English.", "entrevista", "entrevista", d=("La entrevista fue en inglés.", "The interview was in English.")),
+  S("No sé cuánto es el sueldo.", "I don't know how much the salary is.", "sueldo", "sueldo"),
+  S("El sueldo es bueno, pero el horario no.", "The salary is good, but the hours aren't.", "sueldo", "sueldo", d=("El sueldo es bueno.", "The salary is good.")),
+  S("Le mandé mi currículum por correo.", "I emailed him my résumé.", "curriculum", "currículum"),
+  S("¿Me puedes revisar el currículum antes de mandarlo?", "Can you check my résumé before I send it?", "curriculum", "currículum", d=("¿Me revisas el currículum?", "Can you check my résumé?")),
+  S("¿Qué prestaciones tiene este trabajo?", "What benefits does this job have?", "prestaciones", "prestaciones"),
+  S("Me preguntó si las prestaciones incluían seguro médico.", "He asked me if the benefits included health insurance.", "prestaciones", "prestaciones", d=("Las prestaciones incluyen seguro médico.", "The benefits include health insurance.")),
+  S("Hay una vacante en la recepción.", "There's an opening at the front desk.", "vacante", "vacante"),
+  S("¿Sabe si todavía está abierta la vacante?", "Do you know if the opening is still available?", "vacante", "vacante"),
+], "La entrevista", [
+  L(None, "Carlos vio una vacante de recepcionista en un hotel y mandó su currículum.", "Carlos saw an opening for a receptionist at a hotel and sent his résumé."),
+  L(None, "El lunes le llaman para una entrevista.", "On Monday they call him for an interview."),
+  L("Lic. Ruiz", "Buenos días, Carlos. Primero, ¿me puede decir por qué le interesa el trabajo?", "Good morning, Carlos. First, can you tell me why you're interested in the job?"),
+  L("Carlos", "Me gusta trabajar con gente, y hablo inglés porque viví en Texas.", "I like working with people, and I speak English because I lived in Texas."),
+  L("Lic. Ruiz", "Perfecto. ¿Sabe usar sistemas de reservaciones?", "Perfect. Do you know how to use booking systems?"),
+  L("Carlos", "Sí, en mi trabajo anterior hacía reservaciones todos los días.", "Yes, at my previous job I made bookings every day."),
+  L("Lic. Ruiz", "Muy bien. ¿Tiene alguna pregunta para nosotros?", "Very good. Do you have any questions for us?"),
+  L("Carlos", "Sí. Quería saber cuál es el sueldo y qué prestaciones tiene el puesto.", "Yes. I wanted to know what the salary is and what benefits the position has."),
+  L("Lic. Ruiz", "El sueldo es de doce mil pesos al mes, con seguro médico y vacaciones.", "The salary is twelve thousand pesos a month, with health insurance and vacation."),
+  L("Carlos", "¿Y me podría decir cuándo empezaría?", "And could you tell me when I would start?"),
+  L("Lic. Ruiz", "Todavía no sé cuándo vamos a decidir. Le aviso el viernes.", "I don't know yet when we'll decide. I'll let you know on Friday."),
+  L(None, "El viernes, Carlos recibe un correo del hotel.", "On Friday, Carlos gets an email from the hotel."),
+  L("Lic. Ruiz", "Carlos, nos gustaría contratarlo. ¿Puede empezar el lunes?", "Carlos, we'd like to hire you. Can you start on Monday?"),
+  L("Carlos", "¡Claro que sí! Muchas gracias por la oportunidad.", "Of course! Thank you very much for the opportunity."),
+], [
+  Q(1, "Why do they call Carlos on Monday?", ["For an interview", "To offer him the job", "To ask for his résumé"], k="entrevista"),
+  Q(7, "Complete: “Sí. Quería saber ___ es el sueldo y qué prestaciones tiene el puesto.”", ["cuál", "que", "quién"], p="indirect_q", n="Cuál: an indirect question keeps its question word (quería saber cuál es el sueldo).", w={"que": "Plain que just links two ideas; asking what the salary is needs the question word cuál.", "quién": "Quién asks about a person, not about the salary."}),
+  Q(8, "What benefits does the job have?", ["Health insurance and vacation", "A car and a phone", "Free meals"], k="prestaciones"),
+  Q(12, "When can Carlos start?", ["On Monday", "On Friday", "Next month"]),
+])

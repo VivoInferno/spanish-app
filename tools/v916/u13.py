@@ -1,0 +1,41 @@
+from lib import *
+SPEAKERS = {"Empleado": "m"}
+UNIT = unit("u13", "Paquetes y envíos", "Parcels and deliveries", ["reported_speech"], [
+  W("paqueteria", "la paquetería", "courier / parcel company", ["courier", "parcel company", "courier company", "shipping company", "delivery company", "parcel service", "courier service"], "La paquetería = the courier company (Estafeta, DHL, FedEx…). Mandar por paquetería = to send by courier."),
+  W("rastrear", "rastrear", "to track", ["to track", "track", "to trace", "trace", "to follow"]),
+  W("guia", "la guía", "tracking number / waybill", ["tracking number", "waybill", "tracking code", "shipping label", "airway bill", "tracking"], "Número de guía = the tracking number on the courier's receipt.", alt=[("número de rastreo", "Correct! Número de rastreo is fine; on Mexican courier receipts it's usually la guía.")]),
+  W("repartidor", "el repartidor", "delivery person", ["delivery person", "delivery man", "delivery guy", "courier", "delivery driver", "driver", "deliveryman"], esAlt=["la repartidora"], alt=[("mensajero", "Correct! Mensajero is understood; for parcels Mexicans usually say el repartidor.")]),
+  W("recoger", "recoger", "to pick up / collect", ["to pick up", "pick up", "to collect", "collect", "to get", "to fetch"]),
+], [
+  S("La paquetería me cobró doscientos pesos.", "The courier charged me two hundred pesos.", "paqueteria", "paquetería"),
+  S("¿Con qué paquetería lo mandaste?", "Which courier did you send it with?", "paqueteria", "paquetería"),
+  S("Con el recibo puedes rastrear el paquete.", "With the receipt you can track the package.", "rastrear", "rastrear"),
+  S("Lo rastreé y dice que sigue en Oaxaca.", "I tracked it and it says it's still in Oaxaca.", "rastrear", "rastreé", h="rastrear, yo, past", d=("Lo rastreé esta mañana.", "I tracked it this morning.")),
+  S("¿Me pasas el número de guía?", "Can you give me the tracking number?", "guia", "guía"),
+  S("Me dijeron que la guía no existía.", "They told me the tracking number didn't exist.", "guia", "guía"),
+  S("El repartidor dijo que vendría en la tarde.", "The delivery guy said he'd come in the afternoon.", "repartidor", "repartidor", d=("El repartidor vendría en la tarde.", "The delivery guy would come in the afternoon.")),
+  S("Le dejé una propina al repartidor.", "I left the delivery guy a tip.", "repartidor", "repartidor"),
+  S("Tengo que recoger un paquete en la sucursal.", "I have to pick up a package at the branch.", "recoger", "recoger", d=("Tengo que recoger un paquete.", "I have to pick up a package.")),
+  S("Me pidieron que lo recogiera antes del viernes.", "They asked me to pick it up before Friday.", "recoger", "recogiera", h="recoger, past subjunctive (after pidieron que)", d=("Me pidieron que lo recogiera.", "They asked me to pick it up.")),
+], "El paquete perdido", [
+  L(None, "Itzel compró unos audífonos en línea hace una semana.", "Itzel bought some headphones online a week ago."),
+  L(None, "La página dijo que llegarían el lunes, pero ya es jueves.", "The website said they would arrive on Monday, but it's already Thursday."),
+  L("Agente", "Paquetería Express, buenas tardes. ¿En qué le ayudo?", "Express Courier, good afternoon. How can I help you?"),
+  L("Itzel", "Hola. Mi paquete no ha llegado. ¿Lo pueden rastrear?", "Hi. My package hasn't arrived. Can you track it?"),
+  L("Agente", "Claro. ¿Me da el número de guía?", "Of course. Can you give me the tracking number?"),
+  L("Itzel", "Sí, ahorita se lo mando por mensaje.", "Yes, I'll text it to you right now."),
+  L("Agente", "Aquí dice que el repartidor fue ayer, pero no había nadie.", "It says here the delivery guy went yesterday, but nobody was home."),
+  L("Itzel", "¡Pero yo estuve en casa todo el día!", "But I was home all day!"),
+  L("Agente", "Lo siento. El repartidor dijo que había tocado dos veces.", "I'm sorry. The delivery guy said he had knocked twice."),
+  L("Agente", "Si quiere, puede recogerlo en la sucursal antes de las seis.", "If you like, you can pick it up at the branch before six."),
+  L(None, "En la tarde, Itzel va a la sucursal del centro.", "In the afternoon, Itzel goes to the downtown branch."),
+  L("Empleado", "Aquí está su paquete. ¿Me firma el comprobante?", "Here's your package. Could you sign the receipt for me?"),
+  L("Itzel", "Oiga, el repartidor dijo que había tocado, pero mi vecina y yo estuvimos en casa todo el día.", "Listen, the delivery guy said he had knocked, but my neighbor and I were home all day."),
+  L("Empleado", "Lo siento mucho. Voy a pasarle su comentario a mi jefe.", "I'm very sorry. I'll pass your comment on to my boss."),
+  L(None, "En casa, Itzel abre la caja. ¡Los audífonos están perfectos!", "At home, Itzel opens the box. The headphones are perfect!"),
+], [
+  Q(1, "Complete: “La página dijo que ___ el lunes, pero ya es jueves.”", ["llegarían", "llegarán", "llegaron"], p="reported_speech", n="Llegarían: after dijo que (past), a promised future shifts to the conditional (-ían), and Monday has already passed.", w={"llegarán": "Llegarán is the page's original words; reported with dijo que about a Monday that's gone, it becomes llegarían.", "llegaron": "Llegaron would mean they did arrive, but they never came."}),
+  Q(4, "What does the agent ask for?", ["The tracking number", "Her address", "Her bank card"], k="guia"),
+  Q(8, "What did the delivery guy say?", ["That he had knocked twice", "That the address was wrong", "That the package was lost"], k="repartidor"),
+  Q(11, "Where does Itzel get her package?", ["At the branch", "At her door", "At her neighbor's house"], k="recoger"),
+])

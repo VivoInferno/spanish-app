@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.15'; // keep in sync with CACHE in sw.js (espanol-v9-15)
+  const APP_VERSION = 'v9.16'; // keep in sync with CACHE in sw.js (espanol-v9-16)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -439,10 +439,10 @@
   const knownCard = c => c && (c.known || c.s >= 21);
 
   // ---------- path state ----------
-  function stones(uid) { return S.path.done[uid] = S.path.done[uid] || [false, false, false, false]; }
+  function stones(uid) { return S.path.done[uid] || [false, false, false, false]; } // v9.16: read-only, so drawing new units (16-30) never writes empty entries into saved progress
   function setStone(uid, i, v) {
     if (i === 'w') { S.wordPractice = S.wordPractice || {}; if (v) S.wordPractice[uid] = S.wordPractice[uid] || Date.now(); else delete S.wordPractice[uid]; return; }
-    stones(uid)[i] = v;
+    (S.path.done[uid] = S.path.done[uid] || [false, false, false, false])[i] = v;
   }
   const stoneDone = (uid, i) => i === 'w' ? !!(S.wordPractice || {})[uid] : !!stones(uid)[i];
   const unitDone = uid => stones(uid)[3];

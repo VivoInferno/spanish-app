@@ -8,7 +8,7 @@ ENGINE = sys.argv[2] if len(sys.argv) > 2 else 'chromium'
 OUT = '/workspace/spanish-app/screens'; os.makedirs(OUT, exist_ok=True)
 KEY = 'spanish-app-state-v1'
 V5 = json.load(open('/workspace/spanish-app/tests/fixtures/v5-export.json'))
-ORDER = ['u1', 'u2', 'ta1', 'u3', 'u4', 'ta2', 'u5', 'u6', 'ta3', 'u7', 'u8', 'ta4', 'u9', 'u10', 'ta5']
+ORDER = ['u1', 'u2', 'ta1', 'u3', 'u4', 'ta2', 'u5', 'u6', 'ta3', 'u7', 'u8', 'ta4', 'u9', 'u10', 'ta5', 'u11', 'u12', 'ta6', 'u13', 'u14', 'ta7', 'u15', 'u16', 'ta8', 'u17', 'u18', 'ta9', 'u19', 'u20', 'ta10']
 NEW = ['ta1', 'ta2', 'ta3', 'ta4', 'u10', 'ta5']
 ok_all = True
 def check(cond, msg):
@@ -57,7 +57,7 @@ async def main():
                 await pg.goto(URL); await pg.wait_for_selector('.stone')
             else:
                 await pg.goto(URL); await pg.wait_for_selector('#go'); await pg.evaluate("s => __app.importBackup(s)", json.dumps(V5)); await pg.reload(); await pg.wait_for_selector('.stone')
-            check(await pg.evaluate("__app.version") == 'v9.15', f'[{mode}] app version is v9.5')
+            check(await pg.evaluate("__app.version") == 'v9.16', f'[{mode}] app version is v9.5')
             s = await pg.evaluate("__app.state"); stored = await pg.evaluate(f"JSON.parse(localStorage.getItem('{KEY}'))")
             keep = ['items', 'pstats', 'recent', 'parked', 'daily', 'streak', 'placementDone', 'placementSummary', 'sessions', 'created']
             check(all(s.get(k) == raw.get(k) for k in keep), f'[{mode}] SRS items ({len(raw["items"])}), stats, parked, daily history, streak unchanged')
@@ -69,9 +69,9 @@ async def main():
             check(u3 == [True] * 5, f'[{mode}] El trabajo (now unit 4) still shows all 5 stones done (v9.7: Word practice marked done on upgrade)')
             if mode == 'localStorage':
                 ids = await pg.evaluate("[...document.querySelectorAll('.unit')].map(e => e.id.slice(5))")
-                check(ids == ORDER, f'path shows 15 units in syllabus order')
+                check(ids == ORDER, f'path shows 30 units in syllabus order')
                 labels = await pg.evaluate("[...document.querySelectorAll('.unit')].map(e => !!e.querySelector('.badge.ta'))")
-                check([i for i, x in enumerate(labels) if x] == [2, 5, 8, 11, 14], 'Tres Aguas badge on units 3, 6, 9, 12, 15')
+                check([i for i, x in enumerate(labels) if x] == list(range(2, 30, 3)), 'Tres Aguas badge on every third unit (3, 6 … 30)')
                 await pg.evaluate("window.scrollTo(0,0); document.getAnimations().forEach(a => { try { a.finish() } catch (e) {} })"); await pg.wait_for_timeout(300)
                 await pg.screenshot(path=f'{OUT}/v6-path.png' if ENGINE == 'webkit' else f'{OUT}/v6-{ENGINE}-path.png', full_page=True)
                 # ---------- 2. every unit's test = 12 vocab + 3 sentence tiles; practice builds

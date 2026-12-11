@@ -1,0 +1,41 @@
+from lib import *
+SPEAKERS = {"Maestro Chuy": "m"}
+UNIT = unit("u19", "La obra en casa", "Renovations at home", ["clitic_gerund", "conditional"], [
+  W("albanil", "el albañil", "builder / mason", ["builder", "mason", "bricklayer", "construction worker", "contractor", "handyman", "construction guy"], "Mexicans often call an experienced albañil maestro: el maestro Chuy."),
+  W("obra", "la obra", "construction work / renovation", ["construction work", "renovation", "construction", "building work", "works", "job site", "renovations", "construction site"]),
+  W("pintar", "pintar", "to paint", ["to paint", "paint"]),
+  W("azulejo", "el azulejo", "tile", ["tile", "ceramic tile", "wall tile", "floor tile", "tiles"], alt=[("baldosa", "Correct! Baldosa is understood; in Mexico tiles are usually called azulejo (walls) or piso (floors).")]),
+  W("cotizar", "cotizar", "to give a quote / price out", ["to quote", "quote", "to give a quote", "give a quote", "to price", "to estimate", "to give an estimate", "to price out"], alt=[("presupuestar", "Correct! Presupuestar works; in Mexico people usually say cotizar.")]),
+], [
+  S("El albañil viene a las ocho.", "The builder is coming at eight.", "albanil", "albañil"),
+  S("¿Conoces a un albañil que sea de confianza?", "Do you know a builder you can trust?", "albanil", "albañil", d=("¿Conoces a un buen albañil?", "Do you know a good builder?")),
+  S("La obra va a durar tres semanas.", "The work is going to take three weeks.", "obra", "obra"),
+  S("Con la obra, hay polvo por todos lados.", "With the renovation, there's dust everywhere.", "obra", "obra", d=("Con la obra hay mucho polvo.", "With the renovation there's a lot of dust.")),
+  S("Me están pintando la recámara de azul.", "They're painting my bedroom blue.", "pintar", "pintando"),
+  S("¿La cocina? Ya la estoy pintando yo.", "The kitchen? I'm already painting it myself.", "pintar", "pintando"),
+  S("Quiero cambiar los azulejos del baño.", "I want to change the bathroom tiles.", "azulejo", "azulejos"),
+  S("Se cayó un azulejo de la cocina.", "A tile fell off in the kitchen.", "azulejo", "azulejo"),
+  S("¿Me podría cotizar el baño completo?", "Could you give me a quote for the whole bathroom?", "cotizar", "cotizar"),
+  S("Ya me lo están cotizando dos albañiles.", "Two builders are already pricing it out for me.", "cotizar", "cotizando", h="cotizar, -ando form"),
+], "El baño nuevo", [
+  L(None, "Mark quiere remodelar el baño de su casa. Su vecino, don Rafa, le recomienda a un albañil.", "Mark wants to remodel his bathroom. His neighbor, Don Rafa, recommends a builder to him."),
+  L("Don Rafa", "Llama al maestro Chuy. Es de confianza y trabaja muy bien.", "Call Maestro Chuy. He's trustworthy and does very good work."),
+  L(None, "El lunes llega el maestro Chuy a ver el baño.", "On Monday Maestro Chuy comes to look at the bathroom."),
+  L("Mark", "Quiero cambiar todos los azulejos y pintar las paredes. ¿Me podría cotizar todo?", "I want to change all the tiles and paint the walls. Could you give me a quote for everything?"),
+  L("Maestro Chuy", "Claro. Serían unos veinte mil pesos con material.", "Sure. It would be about twenty thousand pesos with materials."),
+  L("Mark", "Me parece bien. ¿Cuánto duraría la obra?", "Sounds good. How long would the work take?"),
+  L("Maestro Chuy", "Dos semanas, si no llueve mucho.", "Two weeks, if it doesn't rain much."),
+  L(None, "La obra empieza el miércoles. Hay polvo por todos lados.", "The work starts on Wednesday. There's dust everywhere."),
+  L("Mark", "Maestro, ¿y los azulejos azules que escogí?", "Maestro, what about the blue tiles I chose?"),
+  L("Maestro Chuy", "Ya se los estoy poniendo. Mire, ya va la mitad.", "I'm already putting them in for you. Look, half is done."),
+  L(None, "El viernes, Mark ve que se cayó un azulejo.", "On Friday, Mark sees that a tile has fallen off."),
+  L("Mark", "Maestro, se cayó un azulejo junto a la regadera.", "Maestro, a tile fell off next to the shower."),
+  L("Maestro Chuy", "No se preocupe, se lo cambio mañana sin costo.", "Don't worry, I'll replace it for you tomorrow at no cost."),
+  L(None, "Al final, el baño queda precioso. Don Rafa viene a verlo.", "In the end, the bathroom looks beautiful. Don Rafa comes to see it."),
+  L("Don Rafa", "¿Ves? Te dije que el maestro Chuy era el mejor.", "See? I told you Maestro Chuy was the best."),
+], [
+  Q(1, "Why does Don Rafa recommend Maestro Chuy?", ["He's trustworthy and does good work", "He's his cousin", "He's the cheapest in town"], k="albanil"),
+  Q(6, "How long would the work take?", ["Two weeks", "Two days", "Two months"], k="obra"),
+  Q(9, "Complete: “Ya ___ estoy poniendo. Mire, ya va la mitad.”", ["se los", "les los", "los se"], p="clitic_gerund", n="Se los estoy poniendo: le (for Mark) becomes se before los (los azulejos), and both go in front of estoy.", w={"les los": "Le / les never sit right before los: they become se (se los).", "los se": "Wrong order: 'to whom' (se) comes before 'what' (los)."}),
+  Q(12, "What will Chuy do about the fallen tile?", ["Replace it tomorrow at no cost", "Charge Mark extra", "Leave it as it is"], k="azulejo"),
+])

@@ -1,0 +1,40 @@
+from lib import *
+SPEAKERS = {"Papá": "m"}
+UNIT = unit("u20", "Organizar una fiesta", "Planning a party", ["subj_relative", "future_simple"], [
+  W("invitado", "el invitado", "guest", ["guest", "invited guest", "guests"], esAlt=["la invitada"]),
+  W("botana", "la botana", "snacks / appetizers", ["snacks", "snack", "appetizers", "appetizer", "finger food", "nibbles", "party snacks"], "La botana = chips, peanuts, salsa… whatever you munch on with drinks.", alt=[("aperitivo", "Correct! Aperitivo is understood; in Mexico party snacks are la botana.")]),
+  W("salon", "el salón", "event hall / party venue", ["event hall", "party hall", "venue", "hall", "banquet hall", "party venue", "function room"], "Un salón de fiestas = a hall you rent for parties."),
+  W("cooperar", "cooperar", "to chip in", ["to chip in", "chip in", "to contribute", "contribute", "to pitch in", "pitch in", "to cooperate"], "Mexicans say cooperar (or la cooperacha) when everyone puts in money."),
+  W("festejar", "festejar", "to celebrate", ["to celebrate", "celebrate", "to party", "to throw a party"], alt=[("celebrar", "Correct! Celebrar is fine; Mexicans very often say festejar.")]),
+], [
+  S("¿Cuántos invitados vas a tener?", "How many guests are you going to have?", "invitado", "invitados"),
+  S("Necesito un lugar que tenga espacio para cincuenta invitados.", "I need a place that has room for fifty guests.", "invitado", "invitados", d=("Vendrán unos cincuenta invitados.", "About fifty guests will come.")),
+  S("Yo llevaré la botana y los refrescos.", "I'll bring the snacks and the sodas.", "botana", "botana"),
+  S("¿Hay alguna botana que no sea picante?", "Is there any snack that isn't spicy?", "botana", "botana"),
+  S("Rentamos un salón para la fiesta.", "We rented a hall for the party.", "salon", "salón"),
+  S("Busco un salón que esté cerca del centro.", "I'm looking for a hall that's close to downtown.", "salon", "salón", d=("Busco un salón en el centro.", "I'm looking for a hall downtown.")),
+  S("¿Cooperamos todos para el pastel?", "Shall we all chip in for the cake?", "cooperar", "Cooperamos", h="cooperar, nosotros"),
+  S("Cada quien cooperó con doscientos pesos.", "Everyone chipped in two hundred pesos.", "cooperar", "cooperó", h="cooperar, past"),
+  S("Vamos a festejar los cincuenta años de mi papá.", "We're going to celebrate my dad's fiftieth birthday.", "festejar", "festejar", d=("Vamos a festejar a mi papá.", "We're going to celebrate my dad.")),
+  S("Festejaremos en la playa si no llueve.", "We'll celebrate on the beach if it doesn't rain.", "festejar", "Festejaremos", h="festejar, nosotros, future"),
+], "Los cincuenta de mi papá", [
+  L(None, "El papá de Lucía cumple cincuenta años el sábado. Lucía quiere festejarlo con una fiesta sorpresa.", "Lucía's dad turns fifty on Saturday. Lucía wants to celebrate with a surprise party."),
+  L("Lucía", "Beto, necesito un salón que tenga espacio para cincuenta invitados.", "Beto, I need a hall that has room for fifty guests."),
+  L("Beto", "Mi tía renta un salón cerca del centro. ¿Quieres que le pregunte?", "My aunt rents out a hall near downtown. Do you want me to ask her?"),
+  L("Lucía", "¡Sí! Pero busco algo que no sea muy caro.", "Yes! But I'm looking for something that isn't too expensive."),
+  L("Beto", "Dice que cuesta tres mil pesos. Si todos cooperamos, no será mucho.", "She says it costs three thousand pesos. If we all chip in, it won't be much."),
+  L("Lucía", "Perfecto. Yo pagaré el salón y mis primos cooperarán para la comida.", "Perfect. I'll pay for the hall and my cousins will chip in for the food."),
+  L("Beto", "¿Y quién llevará la botana?", "And who will bring the snacks?"),
+  L("Lucía", "Mi tía Rosa hace unos tamales buenísimos. Se los voy a encargar.", "My aunt Rosa makes amazing tamales. I'm going to ask her to make them."),
+  L(None, "El sábado, todos llegan al salón antes de las siete.", "On Saturday, everyone arrives at the hall before seven."),
+  L("Lucía", "¡Ahí viene! Apaguen la luz.", "Here he comes! Turn off the light."),
+  L(None, "El papá de Lucía abre la puerta y todos gritan: ¡Sorpresa!", "Lucía's dad opens the door and everyone shouts: Surprise!"),
+  L("Papá", "¡No lo puedo creer! ¿Quién organizó todo esto?", "I can't believe it! Who organized all this?"),
+  L("Beto", "Fue idea de Lucía. Todos cooperamos un poco.", "It was Lucía's idea. We all chipped in a little."),
+  L("Papá", "Gracias, hija. Es el mejor cumpleaños de mi vida.", "Thank you, sweetheart. It's the best birthday of my life."),
+], [
+  Q(1, "Complete: “Beto, necesito un salón que ___ espacio para cincuenta invitados.”", ["tenga", "tiene", "tuvo"], p="subj_relative", n="Tenga: she's describing a hall she hasn't found yet (necesito un salón que…), so the subjunctive.", w={"tiene": "Tiene would mean one specific hall she already knows; she's still looking, so tenga.", "tuvo": "Tuvo is past ('had'); she needs a hall for Saturday, so tenga."}),
+  Q(4, "How will they pay for the party?", ["Everyone will chip in", "Beto's aunt pays for it", "Lucía's dad pays for it"], k="cooperar"),
+  Q(7, "Who will make the tamales?", ["Lucía's aunt Rosa", "Beto", "Lucía's cousins"], k="botana"),
+  Q(11, "What does Lucía's dad ask?", ["Who organized all this", "Where the cake is", "Why the lights are off"]),
+])
