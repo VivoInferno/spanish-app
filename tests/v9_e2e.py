@@ -38,11 +38,11 @@ async def main():
         V81 = dict(V7, settings=dict(V7['settings'], voice='', voice2='', anim=False)); V81['schema'] = 5; V81['speakPauseUntil'] = 0
         ctx, pg, errs = await ctx9(b, p, V81)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.16' and s['items'] == V81['items'] and s['daily'] == V81['daily'] and s['streak'] == V81['streak'] and s['path'] == V81['path']
+        check(await pg.evaluate("__app.version") == 'v9.17' and s['items'] == V81['items'] and s['daily'] == V81['daily'] and s['streak'] == V81['streak'] and s['path'] == V81['path']
               and s['settings']['voiceMode'] == 'recorded' and s['settings']['anim'] is False and s['settings']['voice2'] == '' and s['schema'] == 5,
               'v8.1 data → v9 losslessly (items, path, daily, streak, settings kept; voiceMode = recorded)')
         man = await pg.evaluate("Rec.man && { main: Rec.man.main, voices: Rec.man.voices, n: Object.values(Rec.man.files).reduce((a, m) => a + Object.keys(m).length, 0) }")
-        check(man and man['main'] == 'dalia' and man['voices']['dalia'] == 'es-MX-DaliaNeural' and man['n'] > 1000 and await pg.evaluate("__app.recorded"), f'manifest loaded: Dalia main, {man and man["n"]} clips')
+        check(man and man['main'] == 'mix' and sorted(man['voices']) == sorted(['coral', 'verse', 'marin', 'cedar', 'alloy', 'sage']) and man['n'] > 1000 and await pg.evaluate("__app.recorded"), f'manifest loaded: six OpenAI voices, mixed main, {man and man["n"]} clips')
 
         # ---- coverage: every string the app can speak has a recording ----
         miss = await pg.evaluate("""(() => { const C = __app.content, m = Rec.man, out = [];
@@ -61,7 +61,7 @@ async def main():
         w = await pg.evaluate("__app.entry.id.startsWith('w:') ? __app.content.units.flatMap(u => u.words).find(x => 'w:' + x.id === __app.entry.id).es : null")
         NR = await pg.evaluate("Math.max(0.6, Math.min(1.3, (__app.state.settings.rate || 0.9) / 0.9))")  # speed slider: 0.9 = as recorded
         a = await last(pg)
-        check(w and a and a['src'] == await path_for(pg, w) and abs(a['rate'] - NR) < 1e-9 and await pg.evaluate("__spoken.length") == 0, f'new word auto-plays the Dalia recording ({w}), not the device voice')
+        check(w and a and a['src'] == await path_for(pg, w) and abs(a['rate'] - NR) < 1e-9 and await pg.evaluate("__spoken.length") == 0, f'new word auto-plays its recording ({w}), not the device voice')
         check(await pg.evaluate("__plays.length > 0 && __plays.slice(-1)[0].src.startsWith('blob:')"), 'played through the unlocked audio element from a blob: URL')
         await pg.click('.speak'); a = await last(pg); check(a['src'] == await path_for(pg, w), '🔊 replays it')
         await pg.click('#go'); await pg.wait_for_timeout(200)
@@ -102,8 +102,9 @@ async def main():
           const voiceOf = src => Object.keys(m.files).find(v => Object.values(m.files[v]).some(h => 'audio/' + h + '.mp3' === src));
           __app.content.units.find(u => u.id === 'u10').story.lines.forEach(l => { const v = Object.keys(m.files).find(v => log.has(Rec.lookup(m, l.es, v))); if (v) (out[l.s || '(narrator)'] = out[l.s || '(narrator)'] || []).push(v); });
           Object.keys(out).forEach(k => out[k] = [...new Set(out[k])]); return out; })()""")
-        check(heard.get('(narrator)') == ['dalia'] and heard.get('Mark') == ['jorge'] and heard.get('Don Rafa') == ['alonso'] and heard.get('Doña Chela') == ['paloma'],
-              f'story: narrator Dalia, Mark Jorge, Don Rafa Alonso, Doña Chela Paloma ({heard})')
+        cast10 = await pg.evaluate("Rec.man.cast.u10")
+        check(heard and all(heard.get(k or '(narrator)') == [v] for k, v in cast10.items()) and len(set(cast10.values())) == len(cast10),
+              f'story: narrator and each character heard only in their own cast voice ({heard} vs {cast10})')
         await pg.evaluate("__app.openStone('ta1', 1)"); await pg.wait_for_selector('.story')
         for _ in range(30):
             if await pg.query_selector('[data-spk="Mariana"]'): break
@@ -114,7 +115,7 @@ async def main():
         btn = pg.locator('[data-spk="Mariana"]').first
         if await btn.count():
             say = await btn.get_attribute('data-say'); await btn.click(); a = await last(pg)
-            check(a['src'] == await path_for(pg, say, "'paloma'"), "tapping 🔊 on Mariana's line replays it in her voice (Paloma)")
+            mv = await pg.evaluate("Rec.man.cast.ta1['Mariana']"); check(a['src'] == await path_for(pg, say, json.dumps(mv)), f"tapping 🔊 on Mariana's line replays it in her voice ({mv})")
         else: check(False, 'Mariana line found')
         await pg.click('#quit'); await pg.wait_for_selector('.stone')
 
@@ -132,7 +133,7 @@ async def main():
         opts = await pg.evaluate("[...document.querySelectorAll('#voiceMode option')].map(o => [o.value, o.textContent.trim(), o.selected])")
         check(opts == [['recorded', 'Natural voices (recorded)', True], ['device', 'Device voices', False]], f'Settings › Voices: Natural (recorded) is the default, Device is the option ({opts})')
         await pg.click('#recTest'); a1 = await last(pg); await pg.click('#recTest'); a2 = await last(pg)
-        check(a1['src'] == await path_for(pg, 'Hola, así sueno. ¿Se lo mando mañana?') and a2['src'] == await path_for(pg, '¡Hola! Yo soy la segunda voz de las historias.', "'jorge'"), 'Test plays Dalia, then Jorge')
+        check(a1['src'] == await path_for(pg, 'Hola, así sueno. ¿Se lo mando mañana?') and a2['src'] == await path_for(pg, '¡Hola! Yo soy la segunda voz de las historias.', "'cedar'"), 'Test plays the main sample, then the second voice (cedar)')
         await pg.evaluate("__spoken.length = 0"); await pg.click('#voiceTest'); await pg.wait_for_timeout(100)
         check((await pg.evaluate("__spoken.slice(-1)[0]"))['voice'] == 'Mónica', 'device-voice Test still uses the device voice (Mónica)')
         await pg.evaluate("document.getElementById('voiceMode').closest('.set').scrollIntoView({block: 'start'}); window.scrollBy(0, -60)"); await pg.wait_for_timeout(500)

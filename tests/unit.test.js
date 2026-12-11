@@ -367,19 +367,40 @@ t('v9 recorded audio: lookup is case/space-insensitive, story speakers map to th
   assert.equal(Rec.castFor(man, 'u1', 'Sr. Gómez'), 'jorge'); assert.equal(Rec.castFor(man, 'u1', null), 'dalia'); assert.equal(Rec.castFor(man, 'u1', 'Nadie'), 'dalia'); assert.equal(Rec.castFor(man, 'zz', 'X'), 'dalia');
   assert.deepEqual(Rec.files(man).sort(), ['audio/aaa.mp3', 'audio/bbb.mp3', 'audio/ccc.mp3']);
 });
-t('v9 audio manifest: Dalia main, narrator Dalia and never a character voice, male characters get male voices, every story line recorded', () => {
+t('v9.17 audio manifest: six OpenAI voices, mixed main voice, every story line / word / sentence recorded, every file exists and is non-empty', () => {
   const fs = require('fs'), path = require('path'), Rec = require('../audio.js');
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '../audio/manifest.json'), 'utf8'));
-  assert.equal(man.main, 'dalia'); assert.equal(man.voices.dalia, 'es-MX-DaliaNeural'); assert.equal(man.voices.jorge, 'es-MX-JorgeNeural');
-  const male = new Set(['jorge', 'alonso', 'gonzalo']);
+  const SIX = ['coral', 'verse', 'marin', 'cedar', 'alloy', 'sage'];
+  assert.equal(man.main, 'mix'); assert.deepEqual(Object.keys(man.voices).sort(), [...SIX].sort()); assert.ok(SIX.includes(man.second));
+  Object.keys(man.files).forEach(v => assert.ok(v === 'mix' || SIX.includes(v), 'manifest voice ' + v));
   C.units.forEach(u => {
-    const cast = man.cast[u.id]; assert.ok(cast, u.id); assert.equal(cast[''], 'dalia');
-    const chars = Object.keys(cast).filter(Boolean); assert.equal(new Set(chars.map(k => cast[k])).size, chars.length, u.id + ': characters have distinct voices');
-    chars.forEach(k => { assert.notEqual(cast[k], 'dalia', u.id + ' ' + k); assert.equal(male.has(cast[k]), C.speakers[k] === 'm', u.id + ' ' + k + ' gender'); });
     u.story.lines.forEach(l => assert.ok(Rec.lookup(man, l.es, Rec.castFor(man, u.id, l.s)), u.id + ': ' + l.es));
     u.words.forEach(w => assert.ok(Rec.lookup(man, w.es), w.es)); u.sentences.forEach(x => assert.ok(Rec.lookup(man, x.es), x.es));
   });
-  Rec.files(man).forEach(f => assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f + ' exists'));
+  Rec.files(man).forEach(f => { const p = path.join(__dirname, '..', f); assert.ok(fs.existsSync(p) && fs.statSync(p).size > 300, f + ' exists and is non-empty'); });
+  const onDisk = fs.readdirSync(path.join(__dirname, '../audio')).filter(f => f.endsWith('.mp3')).map(f => 'audio/' + f).sort();
+  assert.deepEqual(onDisk, Rec.files(man).sort(), 'no unreferenced (old) clips left in audio/');
+});
+t('v9.17 stories: each speaker (narrator too) has its own voice from the allowed six, one voice per speaker, never more voices than speakers, same cast in content.json and the manifest', () => {
+  const fs = require('fs'), path = require('path'), Rec = require('../audio.js');
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '../audio/manifest.json'), 'utf8'));
+  const SIX = new Set(['coral', 'verse', 'marin', 'cedar', 'alloy', 'sage']), MALE = new Set(['cedar', 'verse']), FEMALE = new Set(['marin', 'coral', 'sage']);
+  C.units.forEach(u => {
+    const speakers = new Set(u.story.lines.map(l => l.s || '')); speakers.add('');
+    const cast = u.story.voices; assert.ok(cast, u.id + ' has story.voices'); assert.deepEqual(man.cast[u.id], cast, u.id + ' manifest cast = content cast');
+    assert.deepEqual(Object.keys(cast).sort(), [...speakers].sort(), u.id + ': one voice per speaker');
+    const vals = Object.values(cast); vals.forEach(v => assert.ok(SIX.has(v), u.id + ' voice ' + v));
+    assert.equal(new Set(vals).size, vals.length, u.id + ': speakers have distinct voices'); assert.ok(new Set(vals).size <= speakers.size && vals.length < 6, u.id + ': not all six');
+    Object.entries(cast).forEach(([s, v]) => { if (!s) return; const g = C.speakers[s]; assert.ok(!(g === 'm' && FEMALE.has(v)) && !(g === 'f' && MALE.has(v)), `${u.id} ${s} (${g}) → ${v}`); });
+    u.story.lines.forEach(l => { const p = Rec.lookup(man, l.es, cast[l.s || '']); assert.ok(p && Object.values(man.files[cast[l.s || '']]).includes(p.slice(6, -4)), u.id + ' line in its cast voice: ' + l.es); });
+  });
+});
+t('v9.17 lesson clips: words and sentences are spread over all six voices (deterministic per text, roughly balanced)', () => {
+  const fs = require('fs'), path = require('path'), crypto = require('crypto'), Rec = require('../audio.js');
+  const SIX = ['coral', 'verse', 'marin', 'cedar', 'alloy', 'sage'], count = {};
+  const pick = t => SIX[Number(BigInt('0x' + crypto.createHash('sha1').update('mix|' + Rec.norm(t)).digest('hex')) % 6n)];
+  C.units.forEach(u => u.sentences.forEach(x => { const v = pick(x.es); count[v] = (count[v] || 0) + 1; }));
+  const n = Object.values(count).reduce((a, b) => a + b, 0); SIX.forEach(v => assert.ok(count[v] > n / 6 * 0.6, `${v}: ${count[v]} of ${n}`));
 });
 t('v9 content: every story speaker has a gender for voice casting', () => {
   C.units.forEach(u => u.story.lines.forEach(l => { if (l.s) assert.ok(['m', 'f'].includes(C.speakers[l.s]), l.s); }));

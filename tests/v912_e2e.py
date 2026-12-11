@@ -35,7 +35,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.16' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
+        check(await pg.evaluate("__app.version") == 'v9.17' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
               'v9.12 data → v9.13 losslessly (items, path, daily, streak)')
 
         # ---------- 1. ratio + weak-first over many sessions (unit u7: 6 earlier units, 30 earlier words) ----------

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.16'; // keep in sync with CACHE in sw.js (espanol-v9-16)
+  const APP_VERSION = 'v9.17'; // keep in sync with CACHE in sw.js (espanol-v9-17)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -1873,16 +1873,15 @@
   }
   // v9: Voices = Natural (recorded, default) or Device. Device pickers (v8/v8.1) choose the Web Speech voices, which also cover
   // anything not recorded. "Automatic" = best installed (Angélica if exposed, then Mónica, then Paulina); saved by voiceURI.
-  const REC_NAMES = { dalia: 'Dalia', jorge: 'Jorge', paloma: 'Paloma', alonso: 'Alonso', salome: 'Salomé', gonzalo: 'Gonzalo' };
+  const REC_NAMES = { coral: 'Coral', verse: 'Verse', marin: 'Marin', cedar: 'Cedar', alloy: 'Alloy', sage: 'Sage' }; // v9.17: six OpenAI voices at native Mexican pace
   function voiceSettingsHtml() {
     const all = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
     const vs = Voice.spanish(all), auto = Voice.best(all), auto2 = Voice.second(all, voice, '');
     const cur = S.settings.voice || '', rec = S.settings.voiceMode !== 'device';
-    const chars = Rec.man ? [...new Set(Object.values(Rec.man.cast || {}).flatMap(c => Object.entries(c).filter(([k]) => k).map(([, v]) => v)))].map(v => REC_NAMES[v] || v) : [];
     return `<div class="set voice-set"><label for="voiceMode">Voices</label><span class="row-inline"><select id="voiceMode">
       <option value="recorded" ${rec ? 'selected' : ''}>Natural voices (recorded)</option><option value="device" ${rec ? '' : 'selected'}>Device voices</option>
       </select><button class="btn secondary slim" id="recTest" type="button">Test</button></span></div>
-      <p class="muted small" id="recInfo">${rec ? (Rec.man ? `Dalia (Mexico) reads words, drills and story narration; story characters: ${esc(chars.join(', '))}. Anything not recorded uses the device voice below. <span id="recCached"></span>` : 'Recorded audio hasn’t loaded yet (open once online); using device voices for now.') : 'Using your iPhone’s voices for everything.'}</p>
+      <p class="muted small" id="recInfo">${rec ? (Rec.man ? `Six natural Mexican-Spanish voices (${esc(Object.keys(Rec.man.voices || {}).map(v => REC_NAMES[v] || v).join(', '))}) take turns reading words and drills at native speed; in each story the narrator and every character keep their own voice. Anything not recorded uses the device voice below. <span id="recCached"></span>` : 'Recorded audio hasn’t loaded yet (open once online); using device voices for now.') : 'Using your iPhone’s voices for everything.'}</p>
       <div class="set voice-set"><label for="voiceSel">${rec ? 'Device voice' : 'Voice'}</label><span class="row-inline"><select id="voiceSel" data-n="${vs.length}">
       <option value="" ${cur ? '' : 'selected'}>Automatic${auto ? ' · ' + esc(auto.name) : ''}</option>
       ${vs.map(v => `<option data-v="1" value="${esc(Voice.key(v))}" ${cur === Voice.key(v) ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})${Voice.quality(v) ? ' ★' : ''}</option>`).join('')}
@@ -1897,7 +1896,7 @@
     const sel = document.getElementById('voiceSel'); if (!sel) return;
     const mode = document.getElementById('voiceMode');
     if (mode) mode.onchange = () => { S.settings.voiceMode = mode.value === 'device' ? 'device' : 'recorded'; save(); if (useRecorded()) Rec.prefetch(offlineAudio()).catch(() => {}); renderProgress(); speak(VOICE_TEST); };
-    let recT = 0; document.getElementById('recTest').onclick = () => (recT++ % 2 && Rec.man) ? speak(VOICE2_TEST, false, { rec: Rec.man.second }) : speak(VOICE_TEST); // alternates Dalia / Jorge
+    let recT = 0; document.getElementById('recTest').onclick = () => (recT++ % 2 && Rec.man) ? speak(VOICE2_TEST, false, { rec: Rec.man.second }) : speak(VOICE_TEST); // alternates the main sample / the second voice (cedar)
     const cached = document.getElementById('recCached');
     if (cached && Rec.man) { const need = offlineAudio(); Rec.cachedCount().then(n => { cached.textContent = `Saved for offline: ${Math.min(n, need.length)} of ${need.length} clips for your current units.`; }).catch(() => {}); }
     sel.onchange = () => { S.settings.voice = sel.value; save(); pickVoice(); if (Voice.key(voice2) === Voice.key(voice)) { S.settings.voice2 = ''; save(); pickVoice(); } const n = document.getElementById('voiceNow'); if (n) n.textContent = voice ? voice.name + ' (' + voice.lang + ')' : 'default Spanish'; deviceSpeak(VOICE_TEST); };

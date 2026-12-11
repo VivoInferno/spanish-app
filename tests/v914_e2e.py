@@ -44,7 +44,7 @@ async def main():
         V['parked'] = {}; V['rulesSeen'] = {}; V['pace'] = {}; V['focusLog'] = []
         ctx, pg, errs = await new_page(b, p, V)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.16' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
+        check(await pg.evaluate("__app.version") == 'v9.17' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
               'v9.13 data → v9.14 losslessly (items, path, daily, streak)')
         ids = await pg.evaluate("__app.content.units[0].words.map(w => w.id)")
         mk = lambda ex, k: {'id': 'w:' + ids[k], 'ex': ex}

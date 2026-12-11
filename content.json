@@ -4727,7 +4727,13 @@
       ],
       "k": "cita"
      }
-    ]
+    ],
+    "voices": {
+     "": "verse",
+     "Ejecutiva": "coral",
+     "Laura": "alloy",
+     "Sr. Gómez": "cedar"
+    }
    }
   },
   {
@@ -5121,7 +5127,12 @@
       ],
       "k": "arreglar"
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Andrés": "cedar",
+     "Plomero": "verse"
+    }
    }
   },
   {
@@ -5436,7 +5447,12 @@
       ],
       "k": "aprobar"
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Jefe": "verse",
+     "Mariana": "sage"
+    }
    }
   },
   {
@@ -5794,7 +5810,13 @@
       ],
       "k": "rentar"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Rodrigo": "cedar",
+     "Agente": "coral",
+     "Itzel": "sage"
+    }
    }
   },
   {
@@ -6077,7 +6099,12 @@
       ],
       "k": "consultorio"
      }
-    ]
+    ],
+    "voices": {
+     "": "coral",
+     "Doctor": "cedar",
+     "Elena": "sage"
+    }
    }
   },
   {
@@ -6367,7 +6394,12 @@
       ],
       "k": "cambio"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Marco": "alloy",
+     "Doña Lupe": "coral"
+    }
    }
   },
   {
@@ -6679,7 +6711,12 @@
       ],
       "k": "transferencia"
      }
-    ]
+    ],
+    "voices": {
+     "": "cedar",
+     "Sofía": "marin",
+     "Ejecutivo": "verse"
+    }
    }
   },
   {
@@ -6963,7 +7000,13 @@
       ],
       "k": "ruido"
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Don Ramón": "verse",
+     "Sra. Pérez": "marin",
+     "Carlos": "cedar"
+    }
    }
   },
   {
@@ -7332,7 +7375,13 @@
       ],
       "k": "aceite"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Paola": "coral",
+     "Daniel": "cedar",
+     "Mecánico": "verse"
+    }
    }
   },
   {
@@ -7671,7 +7720,12 @@
       ],
       "k": "cita"
      }
-    ]
+    ],
+    "voices": {
+     "": "verse",
+     "Sr. Ortega": "cedar",
+     "Mariana": "coral"
+    }
    }
   },
   {
@@ -7998,7 +8052,13 @@
       ],
       "k": "frentealmar"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Javier": "cedar",
+     "Mariana": "coral",
+     "Laura": "sage"
+    }
    }
   },
   {
@@ -8332,7 +8392,12 @@
       ],
       "k": "laguna"
      }
-    ]
+    ],
+    "voices": {
+     "": "coral",
+     "Sr. Ortega": "verse",
+     "Mariana": "marin"
+    }
    }
   },
   {
@@ -8683,7 +8748,12 @@
       ],
       "k": "recibo"
      }
-    ]
+    ],
+    "voices": {
+     "": "verse",
+     "Sofía": "marin",
+     "Mariana": "sage"
+    }
    }
   },
   {
@@ -9001,7 +9071,13 @@
       ],
       "k": "sobremesa"
      }
-    ]
+    ],
+    "voices": {
+     "": "sage",
+     "Mark": "cedar",
+     "Don Rafa": "verse",
+     "Doña Chela": "marin"
+    }
    }
   },
   {
@@ -9322,7 +9398,12 @@
       ],
       "k": "pendiente"
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Mariana": "sage",
+     "Sofía": "coral"
+    }
    }
   },
   {
@@ -9630,7 +9711,13 @@
       ],
       "k": "mudanza"
      }
-    ]
+    ],
+    "voices": {
+     "": "sage",
+     "Beto": "cedar",
+     "Lucía": "coral",
+     "Dueño": "alloy"
+    }
    }
   },
   {
@@ -9955,7 +10042,13 @@
       ],
       "k": "instalar"
      }
-    ]
+    ],
+    "voices": {
+     "": "coral",
+     "Ejecutiva": "sage",
+     "Andrés": "alloy",
+     "Técnico": "cedar"
+    }
    }
   },
   {
@@ -10280,7 +10373,12 @@
        "In person on Monday"
       ]
      }
-    ]
+    ],
+    "voices": {
+     "": "coral",
+     "Sr. Castillo": "verse",
+     "Mariana": "marin"
+    }
    }
   },
   {
@@ -10605,7 +10703,13 @@
       ],
       "k": "recoger"
      }
-    ]
+    ],
+    "voices": {
+     "": "cedar",
+     "Agente": "coral",
+     "Itzel": "sage",
+     "Empleado": "verse"
+    }
    }
   },
   {
@@ -10910,7 +11014,12 @@
        "Hang more shelves"
       ]
      }
-    ]
+    ],
+    "voices": {
+     "": "sage",
+     "Toño": "verse",
+     "Carmen": "marin"
+    }
    }
   },
   {
@@ -11221,7 +11330,13 @@
       ],
       "k": "contrato"
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Javier": "verse",
+     "Mariana": "coral",
+     "Laura": "sage"
+    }
    }
   },
   {
@@ -11525,7 +11640,13 @@
        "In a year"
       ]
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Elena": "coral",
+     "Rodrigo": "cedar",
+     "Albañil": "verse"
+    }
    }
   },
   {
@@ -11825,7 +11946,13 @@
       ],
       "k": "chisme"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Paola": "sage",
+     "Daniel": "verse",
+     "Doña Lupe": "alloy"
+    }
    }
   },
   {
@@ -12140,7 +12267,12 @@
       ],
       "k": "cuota"
      }
-    ]
+    ],
+    "voices": {
+     "": "coral",
+     "Sr. Ortega": "verse",
+     "Mariana": "marin"
+    }
    }
   },
   {
@@ -12441,7 +12573,13 @@
       ],
       "k": "factura"
      }
-    ]
+    ],
+    "voices": {
+     "": "sage",
+     "Sra. Pérez": "alloy",
+     "Empleada": "coral",
+     "Gerente": "verse"
+    }
    }
   },
   {
@@ -12738,7 +12876,12 @@
        "Next month"
       ]
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Lic. Ruiz": "sage",
+     "Carlos": "verse"
+    }
    }
   },
   {
@@ -13043,7 +13186,12 @@
       ],
       "k": "recorrido"
      }
-    ]
+    ],
+    "voices": {
+     "": "verse",
+     "Gustavo": "cedar",
+     "Mariana": "alloy"
+    }
    }
   },
   {
@@ -13354,7 +13502,13 @@
       ],
       "k": "azulejo"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Don Rafa": "verse",
+     "Mark": "alloy",
+     "Maestro Chuy": "cedar"
+    }
    }
   },
   {
@@ -13648,7 +13802,13 @@
        "Why the lights are off"
       ]
      }
-    ]
+    ],
+    "voices": {
+     "": "alloy",
+     "Lucía": "coral",
+     "Beto": "verse",
+     "Papá": "cedar"
+    }
    }
   },
   {
@@ -13936,7 +14096,12 @@
       ],
       "k": "decidirse"
      }
-    ]
+    ],
+    "voices": {
+     "": "marin",
+     "Mariana": "sage",
+     "Sr. Castillo": "cedar"
+    }
    }
   }
  ],
