@@ -20,6 +20,7 @@ Base `appu2MMK9OQHl0CPZ` ("Spanish App Progress"):
 |---|---|
 | `GET /v1/ping` | `{ ok: true }` (passcode check) |
 | `GET /v1/state` | `{ rev, state, updated, device }` (`rev: 0, state: null` before the first upload) |
+| `GET /summary` | read-only, for the iPhone widget: `{ minutesToday, goal, streak, streakDoneToday, day, updatedAt }`. Works for non-browser clients (no `Origin`); "today" is read in the time zone the app recorded in the state (`tz`, default `America/Mexico_City`) |
 | `PUT /v1/state` | body `{ baseRev, state, device, deviceName, appVersion, words }` → `200 { rev }`, or `409` with the current copy when `baseRev` is stale (the app merges and retries) |
 
 Only the SHA-256 of the passcode is stored (`SYNC_KEY_HASH`). Wrong passcodes get `401` after a short delay. CORS is limited

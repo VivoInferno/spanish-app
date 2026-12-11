@@ -55,4 +55,51 @@ await t('a half-written revision is skipped (reads the last complete one)', asyn
   db.tblState = db.tblState.filter(x => x.id !== 'recX');
 });
 await t('bad body → 400', async () => { assert.equal((await req('PUT', '/v1/state', { body: { baseRev: 4 } })).status, 400); });
+
+// ---- /summary: read-only numbers for the iPhone widget ----
+const DAY = '2026-12-10', at = (iso) => Date.parse(iso);
+await t('summarize: minutes = floor(ms/60000) for today in the recorded zone, goal from settings, streak lit today', () => {
+  const st = { tz: 'America/Mexico_City', daily: { [DAY]: { ms: 7 * 60000 + 59999 }, '2026-12-09': { ms: 99 * 60000 } }, settings: { goalMin: 20 }, streak: { count: 1095, lastDay: DAY } };
+  assert.deepEqual(_test.summarize(st, '2026-12-10T20:00:00Z', at('2026-12-10T20:00:00Z')), { minutesToday: 7, goal: 20, streak: 1095, streakDoneToday: true, day: DAY, updatedAt: '2026-12-10T20:00:00Z' });
+});
+await t('summarize: day rolls at local midnight (UTC-6), not UTC midnight', () => {
+  const st = { tz: 'America/Mexico_City', daily: { [DAY]: { ms: 600000 } }, streak: { count: 5, lastDay: DAY } };
+  assert.equal(_test.summarize(st, null, at('2026-12-11T05:59:00Z')).day, DAY);       // 23:59 Mexico City
+  const n = _test.summarize(st, null, at('2026-12-11T06:00:00Z'));                    // 00:00 next local day
+  assert.equal(n.day, '2026-12-11'); assert.equal(n.minutesToday, 0); assert.equal(n.streak, 5); assert.equal(n.streakDoneToday, false);
+});
+await t('summarize: streak survives one missed-so-far day, breaks after a full missed day; seed 1090 with Nov 11', () => {
+  const st = { daily: {}, streak: { count: 1090, lastDay: '2026-11-11', seeded: true } };
+  assert.equal(_test.summarize(st, null, at('2026-11-12T18:00:00Z')).streak, 1090);
+  assert.equal(_test.summarize(st, null, at('2026-11-11T18:00:00Z')).streakDoneToday, true);
+  assert.equal(_test.summarize(st, null, at('2026-11-13T18:00:00Z')).streak, 0);
+});
+await t('summarize: defaults (no tz → Mexico City, no goal → 15, empty / null state → zeros), a bad zone falls back', () => {
+  assert.deepEqual(_test.summarize(null, null, at('2026-12-10T12:00:00Z')), { minutesToday: 0, goal: 15, streak: 0, streakDoneToday: false, day: DAY, updatedAt: null });
+  assert.equal(_test.summarize({ tz: 'Not/AZone' }, null, at('2026-12-10T12:00:00Z')).day, DAY);
+  assert.equal(_test.summarize({ tz: 'Asia/Tokyo' }, null, at('2026-12-10T20:00:00Z')).day, '2026-12-11');
+});
+const sumState = { v: 1, tz: 'America/Mexico_City', daily: { [new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10)]: { ms: 12 * 60000 + 5000, sessions: 2 } }, settings: { goalMin: 15, voice: 'secret-voice' }, streak: { count: 1100, lastDay: new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10) }, items: { 'w:llave': { s: 1 } }, path: { done: {} } };
+await t('GET /summary: non-browser client (no Origin) with the passcode gets only the five-plus-flag fields, no progress data', async () => {
+  const put = await req('PUT', '/v1/state', { origin: '', body: { baseRev: 4, state: sumState } }); assert.equal(put.status, 200);
+  const r = await req('GET', '/summary', { origin: '' }); assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), null); assert.equal(r.headers.get('Cache-Control'), 'no-store');
+  const d = await r.json(); assert.deepEqual(Object.keys(d).sort(), ['day', 'goal', 'minutesToday', 'streak', 'streakDoneToday', 'updatedAt']);
+  assert.equal(d.minutesToday, 12); assert.equal(d.goal, 15); assert.equal(d.streak, 1100); assert.ok(/^20\d\d-\d\d-\d\dT/.test(d.updatedAt));
+  assert.ok(!JSON.stringify(d).includes('items') && !JSON.stringify(d).includes('secret-voice'));
+});
+await t('GET /summary: wrong / missing passcode → 401 with no Airtable reads; also served at /v1/summary', async () => {
+  calls = []; assert.equal((await req('GET', '/summary', { key: 'nope', origin: '' })).status, 401); assert.equal((await req('GET', '/summary', { key: '', origin: '' })).status, 401); assert.deepEqual(calls, []);
+  assert.equal((await req('GET', '/v1/summary', { origin: '' })).status, 200);
+});
+await t('GET /summary: CORS not loosened (disallowed browser origin → 403, app origin only), and it is read-only (PUT / POST → 404)', async () => {
+  assert.equal((await req('GET', '/summary', { origin: 'https://evil.example' })).status, 403);
+  const ok = await req('GET', '/summary'); assert.equal(ok.headers.get('Access-Control-Allow-Origin'), 'https://vivoinferno.github.io');
+  assert.equal((await req('OPTIONS', '/summary', { key: '', origin: 'https://evil.example' })).status, 403);
+  const before = db.tblState.length; assert.equal((await req('PUT', '/summary', { origin: '', body: { baseRev: 5, state: { v: 1 } } })).status, 404); assert.equal((await req('POST', '/summary', { origin: '' })).status, 404); assert.equal(db.tblState.length, before);
+});
+await t('GET /summary with an empty cloud → zeros, not an error', async () => {
+  const keep = db.tblState; db.tblState = []; const d = await (await req('GET', '/summary', { origin: '' })).json(); db.tblState = keep;
+  assert.equal(d.minutesToday, 0); assert.equal(d.streak, 0); assert.equal(d.updatedAt, null);
+});
 console.log(`\n${n} relay tests passed`);

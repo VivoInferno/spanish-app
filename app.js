@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.17'; // keep in sync with CACHE in sw.js (espanol-v9-17)
+  const APP_VERSION = 'v9.18'; // keep in sync with CACHE in sw.js (espanol-v9-18)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -68,6 +68,8 @@
     s.wpMigrated = 1;
     // v9.9: mod (ms, last local change) is an optional addition for cloud sync; schema stays 5
     s.mod = +raw.mod || 0;
+    // v9.18: tz = the device's IANA time zone, recorded so the cloud /summary endpoint (iPhone widget) reads S.daily's local-day keys in the same zone. Optional; schema stays 5.
+    s.tz = typeof raw.tz === 'string' ? raw.tz : '';
     s.schema = 5;
     return s;
   }
@@ -104,7 +106,8 @@
     });
   }
   // v9.9: mod = when this device last changed anything (cloud sync uses it only to break ties between two edited copies)
-  const save = () => { S.mod = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); };
+  const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+  const save = () => { S.mod = Date.now(); const z = deviceTz(); if (z) S.tz = z; localStorage.setItem(KEY, JSON.stringify(S)); };
   async function persist() { try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* ignore */ } }
 
   // ---------- helpers ----------

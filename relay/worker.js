@@ -2,6 +2,7 @@
    Routes (all need "Authorization: Bearer <passcode>"; the Worker stores only the passcode's SHA-256 as SYNC_KEY_HASH):
      GET  /v1/ping   → { ok: true }                       (passcode check for Settings › Cloud sync › Connect)
      GET  /v1/state  → { rev, state, updated, device }    (rev 0 + state null before the first upload)
+     GET  /summary   → { minutesToday, goal, streak, streakDoneToday, day, updatedAt }   (read-only, for the iPhone widget; also /v1/summary)
      PUT  /v1/state  { baseRev, state, device, deviceName, appVersion, words: [...], replace? }
                      → 200 { rev, updated } | 409 { rev, state, … } when baseRev is not the cloud's current revision
    Airtable layout (base "Spanish App Progress"): State table = the raw JSON blob in ≤90k-character chunks, one record per
@@ -21,6 +22,7 @@ export default {
     if (!(await authorized(req, env))) { await new Promise(r => setTimeout(r, 400)); return json(401, { error: 'bad passcode' }); }
     try {
       if (url.pathname === '/v1/ping' && req.method === 'GET') return json(200, { ok: true });
+      if ((url.pathname === '/summary' || url.pathname === '/v1/summary') && req.method === 'GET') { const cur = await readState(env); return json(200, summarize(cur.state, cur.updated, Date.now())); }
       if (url.pathname === '/v1/state' && req.method === 'GET') return json(200, pub(await readState(env)));
       if (url.pathname === '/v1/state' && req.method === 'PUT') {
         let body; try { body = await req.json(); } catch (e) { return json(400, { error: 'bad json' }); }
@@ -38,6 +40,24 @@ export default {
   }
 };
 
+// Read-only numbers for the iPhone widget, computed the way the app's home screen does (daily.js): minutes = floor(ms / 60000) for
+// today's local day key, streak = Daily.current(). "Today" is read in the time zone the app recorded in the state (S.tz), falling
+// back to America/Mexico_City; the app's day keys (S.daily) are the device's local days, so both sides use the same calendar.
+const DEFAULT_TZ = 'America/Mexico_City';
+function dayKeyIn(ms, tz) {
+  let f; try { f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch (e) { f = new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }); }
+  const p = {}; f.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+  return p.year + '-' + p.month + '-' + p.day;
+}
+const dayDiff = (a, b) => { const t = k => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((t(b) - t(a)) / 864e5); };
+function summarize(state, updated, nowMs) {
+  const st = state && typeof state === 'object' ? state : {};
+  const tz = typeof st.tz === 'string' && st.tz ? st.tz : DEFAULT_TZ, day = dayKeyIn(nowMs, tz);
+  const ms = +((st.daily && st.daily[day]) || {}).ms || 0, goal = +(st.settings || {}).goalMin > 0 ? Math.floor(+st.settings.goalMin) : 15;
+  const sk = st.streak || {}; let streak = 0, doneToday = false;
+  if (sk.lastDay && +sk.count > 0) { const gap = dayDiff(sk.lastDay, day); if (gap <= 0) { streak = Math.floor(+sk.count); doneToday = true; } else if (gap === 1) streak = Math.floor(+sk.count); }
+  return { minutesToday: Math.floor(ms / 60000), goal, streak, streakDoneToday: doneToday, day, updatedAt: updated || null };
+}
 const pub = s => ({ rev: s.rev, state: s.state, updated: s.updated, device: s.device, appVersion: s.appVersion || '' });
 function corsHeaders(req, env) {
   const origin = req.headers.get('Origin'); if (!origin) return {};
@@ -105,4 +125,4 @@ async function upsertWords(env, words, updated) {
     if (i + 10 < recs.length) await new Promise(r => setTimeout(r, 220));
   }
 }
-export const _test = { sha256hex, authorized, readState, writeState, upsertWords, corsHeaders, CHUNK };
+export const _test = { summarize, sha256hex, authorized, readState, writeState, upsertWords, corsHeaders, CHUNK };

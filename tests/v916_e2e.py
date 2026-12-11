@@ -19,7 +19,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(500)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.17', 'version v9.16')
+        check(await pg.evaluate("__app.version") == 'v9.18', 'version v9.16')
         extra = {k: v for k, v in s['path']['done'].items() if k not in V['path']['done']}
         check(s['items'] == V['items'] and all(s['path']['done'][u] == V['path']['done'][u] for u in OLD) and not any(any(v) for v in extra.values()) and s['path']['tests'] == V['path']['tests'] and s['daily'] == V['daily'] and s['streak'] == V['streak'] and s['wordPractice'] == V['wordPractice'],
               'unit 15 finisher upgrades losslessly (items, stones, test scores, daily, streak, word practice)')
