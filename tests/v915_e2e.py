@@ -31,7 +31,7 @@ async def main():
         ctx = await new_ctx(b, p, V, sr=True); await ctx.add_init_script(FAKE_VV); await ctx.add_init_script(COUNT)
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(500)
-        check(await pg.evaluate("__app.version") == 'v9.18', 'version v9.15')
+        check(await pg.evaluate("__app.version") == 'v9.19', 'version v9.15')
         # ---- (2) app-wide lock ----
         L = await pg.evaluate("""(() => { const cs = e => getComputedStyle(e); const h = cs(document.documentElement), bd = cs(document.body), m = document.querySelector('#app > main');
           const hh = document.querySelector('.home-head').getBoundingClientRect();

@@ -38,7 +38,7 @@ async def main():
         V81 = dict(V7, settings=dict(V7['settings'], voice='', voice2='', anim=False)); V81['schema'] = 5; V81['speakPauseUntil'] = 0
         ctx, pg, errs = await ctx9(b, p, V81)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.18' and s['items'] == V81['items'] and s['daily'] == V81['daily'] and s['streak'] == V81['streak'] and s['path'] == V81['path']
+        check(await pg.evaluate("__app.version") == 'v9.19' and s['items'] == V81['items'] and s['daily'] == V81['daily'] and s['streak'] == V81['streak'] and s['path'] == V81['path']
               and s['settings']['voiceMode'] == 'recorded' and s['settings']['anim'] is False and s['settings']['voice2'] == '' and s['schema'] == 5,
               'v8.1 data → v9 losslessly (items, path, daily, streak, settings kept; voiceMode = recorded)')
         man = await pg.evaluate("Rec.man && { main: Rec.man.main, voices: Rec.man.voices, n: Object.values(Rec.man.files).reduce((a, m) => a + Object.keys(m).length, 0) }")
@@ -132,6 +132,7 @@ async def main():
         await pg.click('#prog'); await pg.wait_for_selector('#voiceMode')
         opts = await pg.evaluate("[...document.querySelectorAll('#voiceMode option')].map(o => [o.value, o.textContent.trim(), o.selected])")
         check(opts == [['recorded', 'Natural voices (recorded)', True], ['device', 'Device voices', False]], f'Settings › Voices: Natural (recorded) is the default, Device is the option ({opts})')
+        await pg.wait_for_timeout(800)  # v9.19: sound waits ~500 ms after a speaking drill before it plays
         await pg.click('#recTest'); a1 = await last(pg); await pg.click('#recTest'); a2 = await last(pg)
         check(a1['src'] == await path_for(pg, 'Hola, así sueno. ¿Se lo mando mañana?') and a2['src'] == await path_for(pg, '¡Hola! Yo soy la segunda voz de las historias.', "'cedar'"), 'Test plays the main sample, then the second voice (cedar)')
         await pg.evaluate("__spoken.length = 0"); await pg.click('#voiceTest'); await pg.wait_for_timeout(100)

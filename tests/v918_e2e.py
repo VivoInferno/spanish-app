@@ -16,7 +16,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(500)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.18', 'version v9.18')
+        check(await pg.evaluate("__app.version") == 'v9.19', 'version v9.18')
         check(s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'] and s['settings']['goalMin'] == V['settings']['goalMin'], 'v9.17 data → v9.18 losslessly (items, path, daily, streak, goal)')
         check(s['tz'] == '', 'an old state loads with tz empty (nothing invented)')
         await pg.evaluate("__app.openStone('u1', 0)"); await pg.wait_for_selector('.card'); await pg.wait_for_timeout(400)

@@ -34,7 +34,7 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.18' and s['items'] == V97['items'] and s['path'] == V97['path'] and s['wordPractice'] == V97['wordPractice'] and s['daily'] == V97['daily'],
+        check(await pg.evaluate("__app.version") == 'v9.19' and s['items'] == V97['items'] and s['path'] == V97['path'] and s['wordPractice'] == V97['wordPractice'] and s['daily'] == V97['daily'],
               'v9.7 data → v9.8 losslessly (items, path, word practice, daily)')
 
         # ---------- 1. every dictation item, every unit ----------
@@ -108,9 +108,9 @@ async def main():
         # (a) repeat-after-me (say it), a right answer
         await fresh('speak', 991001); await pg.wait_for_selector('#mic')
         await pg.evaluate(f"__m.say = {json.dumps(re.sub(r'[¿?¡!.,;:“”"]', '', word['es']).lower())}; __sessLog.length = 0")
-        await pg.click('#mic'); await pg.wait_for_timeout(500)
+        await pg.click('#mic'); await pg.wait_for_timeout(1100)
         st = await state(); results.append(('say it', st))
-        check(st['at'][-1] == 'play-and-record' and st['log'] == ['play-and-record', 'playback'] and st['type'] == 'playback' and st['live'] == 0 and not st['open'] and not st['rec'],
+        check(st['at'][-1] == 'play-and-record' and st['log'] == ['play-and-record', 'auto', 'playback'] and st['type'] == 'playback' and st['live'] == 0 and not st['open'] and not st['rec'],
               f"repeat-after-me: session play-and-record only while listening, back to playback after; recogniser released ({st['log']})")
         # next tap: the <audio> element and the effects AudioContext are rebuilt for the playback route
         before = await pg.evaluate("(window.__c1 = FX.ctx, __m.audios)")
@@ -120,21 +120,21 @@ async def main():
         # (b) 🎤 voice build on a tile drill
         await fresh('build', 991002); await pg.wait_for_selector('#vmic')
         await pg.evaluate(f"__m.say = {json.dumps(re.sub(r'[¿?¡!.,;:“”"]', '', word['es']).lower())}; __sessLog.length = 0")
-        await pg.click('#vmic'); await pg.wait_for_timeout(500)
+        await pg.click('#vmic'); await pg.wait_for_timeout(1100)
         st = await state(); results.append(('voice build', st))
-        check(st['at'][-1] == 'play-and-record' and st['log'] == ['play-and-record', 'playback'] and st['live'] == 0 and not st['open'], f"🎤 voice build: back to playback after the listen ({st['log']})")
+        check(st['at'][-1] == 'play-and-record' and st['log'] == ['play-and-record', 'auto', 'playback'] and st['live'] == 0 and not st['open'], f"🎤 voice build: back to playback after the listen ({st['log']})")
         await pg.click('#skip'); await pg.wait_for_timeout(150); await pg.click('#next'); await pg.wait_for_timeout(150)
         # (c) 🎤 on a typed card, stopped by tapping Stop
         await fresh('flip', 991003); await pg.wait_for_selector('#vmic')
         await pg.evaluate("__m.mode = 'hang'; __sessLog.length = 0")
         await pg.click('#vmic'); await pg.wait_for_timeout(200); await pg.click('#vmic'); await pg.wait_for_timeout(2000)
         st = await state(); results.append(('stop tap', st))
-        check(st['log'] == ['play-and-record', 'playback'] and st['live'] == 0 and not st['open'] and not st['rec'], f"tap Stop on a hung recogniser: released, back to playback ({st['log']})")
+        check(st['log'] == ['play-and-record', 'auto', 'playback'] and st['live'] == 0 and not st['open'] and not st['rec'], f"tap Stop on a hung recogniser: released, back to playback ({st['log']})")
         # (d) quitting the lesson while listening
         await pg.evaluate("__sessLog.length = 0"); await pg.click('#vmic'); await pg.wait_for_timeout(200)
-        await pg.click('#quit'); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(100)
+        await pg.click('#quit'); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(900)
         st = await state(); results.append(('quit', st))
-        check(st['log'] == ['play-and-record', 'playback'] and st['live'] == 0 and not st['open'], f"leaving the lesson mid-listen releases the mic ({st['log']})")
+        check(st['log'] == ['play-and-record', 'auto', 'playback'] and st['live'] == 0 and not st['open'], f"leaving the lesson mid-listen releases the mic ({st['log']})")
         # (e) watchdog timeout
         await pg.evaluate("window.__micTimes = [400, 900, 200]; __m.mode = 'hang'")
         await pg.evaluate("__app.openStone('u3', 2)"); await pg.wait_for_timeout(200)
@@ -142,7 +142,7 @@ async def main():
         await fresh('speak', 991004); await pg.wait_for_selector('#mic'); await pg.evaluate("__sessLog.length = 0")
         await pg.click('#mic'); await pg.wait_for_timeout(1300)
         st = await state(); results.append(('timeout', st))
-        check(st['log'] == ['play-and-record', 'playback'] and st['live'] == 0 and not st['open'], f"watchdog timeout: released, back to playback ({st['log']})")
+        check(st['log'] == ['play-and-record', 'auto', 'playback'] and st['live'] == 0 and not st['open'], f"watchdog timeout: released, back to playback ({st['log']})")
         check(st['gum'] == 0 and st['tracksLive'] == 0, 'no getUserMedia stream or level meter is ever opened (no tracks left live)')
         await pg.click('#quit')
         check(not errs, f'no page errors {errs[:3]}')

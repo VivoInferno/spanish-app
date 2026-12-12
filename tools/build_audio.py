@@ -34,9 +34,12 @@ GENDER = {'cedar': 'm', 'verse': 'm', 'marin': 'f', 'coral': 'f', 'sage': 'f', '
 MAIN, SECOND = 'mix', 'cedar'   # 'mix' = the per-text random voice; SECOND reads the Settings "second voice" sample
 INSTR = ('Habla en español mexicano natural, acento del centro/sur de México, tono cálido y relajado. '
          'Ritmo rápido y natural, como un mexicano nativo platicando con un amigo, sin pausas exageradas ni pronunciación de maestro.')
-KBPS = 32
+KBPS = 64  # v9.19: 64 kbps mono 24 kHz, like the approved samples (units 1-30 stay as recorded at 32 kbps)
 TRIM = 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,areverse'
-NORM = 'loudnorm=I=-18:TP=-1.5:LRA=11'
+NORM = 'loudnorm=I=-16:TP=-1.5:LRA=11'  # v9.19: matches the approved samples
+# v9.17 clips (units 1-30) were named with the old settings; their names must not change, or a rebuild would re-record them.
+LEGACY_KBPS, LEGACY_NORM = 32, 'loudnorm=I=-18:TP=-1.5:LRA=11'
+RAW_DIR = os.environ.get('AUDIO_RAW_DIR', '/workspace/audio-raw')  # raw OpenAI WAVs, outside the repo, so re-encoding never costs credits again
 SLOW, RETAKES, MIN_LETTERS, WORKERS = 0.82, 2, 20, 8
 STATS = os.environ.get('AUDIO_STATS', os.path.join(tempfile.gettempdir(), 'audio_build_stats.json'))  # outside the repo
 
@@ -44,6 +47,7 @@ norm = lambda t: re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(t))).strip
 letters = lambda t: len(re.findall(r'[^\W\d_]', t))
 def mix_voice(text): return ORDER[int(hashlib.sha1(('mix|' + norm(text)).encode()).hexdigest(), 16) % len(ORDER)]
 def clip_hash(vid, text): return hashlib.sha1(f'{MODEL}|{vid}|{VOICES[vid]}|{INSTR}|{KBPS}|{TRIM}|{NORM}|{norm(text)}'.encode()).hexdigest()[:14]
+def legacy_hash(vid, text): return hashlib.sha1(f'{MODEL}|{vid}|{VOICES[vid]}|{INSTR}|{LEGACY_KBPS}|{TRIM}|{LEGACY_NORM}|{norm(text)}'.encode()).hexdigest()[:14]
 
 def cast_story(uid, lines, genders):
     """speaker ('' = narrator) → voice: distinct voices, one per speaker, gender-matched where possible, seeded by the unit id."""
@@ -88,17 +92,19 @@ def probe(path):
     except ValueError: return 0.0
 
 def tts_once(vid, text, dest):
-    body = json.dumps({'model': MODEL, 'voice': vid, 'input': text, 'instructions': INSTR, 'speed': VOICES[vid], 'response_format': 'mp3'}).encode()
+    body = json.dumps({'model': MODEL, 'voice': vid, 'input': text, 'instructions': INSTR, 'speed': VOICES[vid], 'response_format': 'wav'}).encode()
     key = os.environ['OPENAI_API_KEY']
     for attempt in range(6):
         req = urllib.request.Request('https://api.openai.com/v1/audio/speech', data=body, headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
         try:
             with urllib.request.urlopen(req, timeout=120) as r: raw = r.read()
             if len(raw) < 500: raise ValueError('tiny response')
-            with tempfile.TemporaryDirectory() as td:
-                src = os.path.join(td, 'raw.mp3'); open(src, 'wb').write(raw)
-                subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', src, '-af', f'{TRIM},{NORM}', '-ac', '1', '-ar', '24000', '-b:a', f'{KBPS}k',
-                                '-map_metadata', '-1', dest], check=True)
+            os.makedirs(RAW_DIR, exist_ok=True)
+            src = os.path.join(RAW_DIR, os.path.basename(dest).split('.')[0] + '.wav')  # keep the raw WAV (dest name = clip hash)
+            with open(src + '.tmp', 'wb') as f: f.write(raw)
+            os.replace(src + '.tmp', src)
+            subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', src, '-af', f'{TRIM},{NORM}', '-ac', '1', '-ar', '24000', '-b:a', f'{KBPS}k',
+                            '-map_metadata', '-1', dest], check=True)
             return probe(dest)
         except urllib.error.HTTPError as e:
             msg = f'HTTP {e.code}'
@@ -127,7 +133,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     files, clips = {}, {}   # clips: hash → (voice, text)
     for (mv, key), (vid, text) in jobs.items():
-        h = clip_hash(vid, text); files.setdefault(mv, {})[key] = h; clips[h] = (vid, text)
+        h = clip_hash(vid, text)
+        old = legacy_hash(vid, text)  # v9.19: a clip already recorded at the old 32 kbps settings keeps its file and is never re-recorded
+        if old != h and not os.path.exists(os.path.join(OUT, h + '.mp3')) and os.path.exists(os.path.join(OUT, old + '.mp3')): h = old
+        files.setdefault(mv, {})[key] = h; clips[h] = (vid, text)
     stats = json.load(open(STATS)) if os.path.exists(STATS) else {}
     todo = [h for h in clips if not os.path.exists(os.path.join(OUT, h + '.mp3'))]
     print(f'{len(jobs)} entries, {len(clips)} clips ({len(todo)} to record)', flush=True)

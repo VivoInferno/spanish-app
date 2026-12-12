@@ -352,3 +352,4 @@ html.kb-up #app>main{padding-top:10px;padding-bottom:6px}
 html.kb-up .flipstack{height:100px;margin-bottom:18px}
 html.kb-up .skip-link{margin-top:6px;padding-top:6px;padding-bottom:6px}
 html.kb-up .newlabel{margin-bottom:2px}
+details.audiodbg{margin:10px 0 2px;font-size:14px}details.audiodbg summary{cursor:pointer;padding:6px 0}details.audiodbg #audioDbgBody{line-height:1.5;padding:2px 0 6px}

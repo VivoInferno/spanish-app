@@ -23,6 +23,7 @@
   const blobs = new Map(); // path → blob URL (small LRU)
   const media = () => el || (el = new Audio());
   Rec.unlock = () => {
+    if (hold) return; // v9.19: no sound (not even the silent unlock) during the post-mic hold
     if (stale) { stale = false; if (el) try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) { /* ignore */ } el = null; unlocked = false; } // v9.8: fresh element after the mic
     if (unlocked) return; unlocked = true;
     try { const a = media(); a.muted = true; a.src = SILENT; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.muted = false; }, () => { a.muted = false; unlocked = false; }); else a.muted = false; } catch (e) { unlocked = false; }
@@ -35,9 +36,17 @@
     if (blobs.size > 80) { const [k, old] = blobs.entries().next().value; blobs.delete(k); URL.revokeObjectURL(old); }
     return u;
   }
-  Rec.stop = () => { seq++; if (el) try { el.pause(); } catch (e) { /* ignore */ } };
+  Rec.stop = () => { seq++; heldPlays.length = 0; if (el) try { el.pause(); } catch (e) { /* ignore */ } };
+  // v9.19: after the microphone, all sound waits ~500 ms (see app.js micEnd) so iOS can release the capture session first
+  let hold = false; const heldPlays = [];
+  Rec.holdAudio = on => { hold = !!on; if (!hold) heldPlays.length = 0; };
+  Rec.held = () => hold;
+  Rec.resumeAudio = () => { hold = false; heldPlays.splice(0).forEach(fn => { try { fn(); } catch (e) { /* ignore */ } }); };
+  Rec.sessionOk = () => { try { const s = root.navigator && root.navigator.audioSession; return !s || s.type === 'playback' || s.type === 'auto'; } catch (e) { return true; } };
   // resolves true when playback started; rejects on a missing file / blocked play so the caller can fall back
   Rec.play = (path, rate) => {
+    if (hold) return new Promise(res => heldPlays.push(() => res(Rec.play(path, rate)))); // v9.19: replay once the hold is over
+    if (root.__micRestore) try { root.__micRestore(); } catch (e) { /* ignore */ } // v9.19: re-assert 'playback' before the clip
     if (stale) { stale = false; if (el) try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) { /* ignore */ } el = null; unlocked = false; } // never reuse the call-route element
     const my = ++seq; if (el) try { el.pause(); } catch (e) { /* ignore */ }
     if (root.__audioLog) root.__audioLog.push({ src: path, rate });
@@ -49,10 +58,12 @@
     });
   };
   // v9.1: hand the audio session back before the microphone starts (iOS): stop, drop the clip and reset the element
-  Rec.release = () => { seq++; if (!el) return; try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) { /* ignore */ } };
+  Rec.release = () => { seq++; heldPlays.length = 0; if (!el) return; try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) { /* ignore */ } };
   // v9.8: after the microphone (iOS keeps the element on the phone-call route): drop the clip now and swap in a brand-new
   // element on the next tap, unlocked inside that gesture, so playback picks up the normal speaker route again
-  Rec.afterMic = () => { Rec.release(); if (el) { try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) { /* ignore */ } el = null; } unlocked = false; stale = true; };
+  // v9.19: only mark the element for replacement (on the next tap / next clip). It is no longer dropped here, because a clip
+  // that was waiting out the post-mic hold may be starting on it right now, and dropping it would cut that clip off.
+  Rec.afterMic = () => { unlocked = false; stale = true; };
   Rec.fresh = () => !stale;
   Rec.playing = () => !!(el && !el.paused && !el.ended);
   // fill the offline audio cache with the given files (only missing ones), a few at a time

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.18'; // keep in sync with CACHE in sw.js (espanol-v9-18)
+  const APP_VERSION = 'v9.19'; // keep in sync with CACHE in sw.js (espanol-v9-18)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -395,6 +395,7 @@
   }
   function hush() { if (Rec.stop) Rec.stop(); if ('speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } } // v9: stop recorded + device audio
   function deviceSpeak(text, slow, as) {
+    if (Rec.held && Rec.held()) { setTimeout(() => deviceSpeak(text, slow, as), 120); return true; } // v9.19: wait out the post-mic hold
     if (Rec.stop) Rec.stop();
     if (!('speechSynthesis' in window)) return false;
     speechSynthesis.cancel();
@@ -1126,13 +1127,59 @@
   // No getUserMedia stream, level meter or persistent mic exists in the app (SpeechRecognition only).
   let micOpen = false;
   function audioSessionType(t) { try { const s = navigator.audioSession; if (s && s.type !== t) s.type = t; } catch (e) { /* ignore */ } }
-  function micBegin() { micOpen = true; audioSessionType('play-and-record'); }
+  // v9.19: iOS can keep the page in the low-quality phone-call (play-and-record / video chat) session after a speaking drill,
+  // and sound started right after the mic ends can lock it there until the page is reloaded. So after every listen:
+  //   1. silence everything for MIC_HOLD ms (clips and chimes wait; taps don't play the silent unlock either),
+  //   2. then switch the session 'auto' -> 'playback' (a real change, never a no-op) and mark the <audio> element and the
+  //      effects AudioContext for rebuilding, 3. then let the held sound play. Before every later clip, 'playback' is
+  //      re-asserted if the session drifted. Nothing here throws or waits forever when navigator.audioSession is missing.
+  const MIC_HOLD = 500;
+  const micHoldMs = () => (typeof window.__micHold === 'number' ? window.__micHold : MIC_HOLD);
+  let micHoldT = null, micUsed = false, micRestoreAt = 0;
+  const AUD = window.__aud = window.__aud || { base: null, before: null, after: null, log: [] };
+  function audioSnap(tag) {
+    const o = { tag, at: Date.now(), type: null, state: null, rate: null, supported: false };
+    try { const a = navigator.audioSession; if (a) { o.supported = true; o.type = a.type; o.state = a.state || null; } } catch (e) { /* ignore */ }
+    // read-only: use the effects context if it exists; only make (and close) a probe context for the Settings readout, never around the mic
+    try { const live = window.FX && FX.ctx; if (live && live.state !== 'closed') o.rate = live.sampleRate;
+      else if (tag !== 'before') { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { const c = new AC(); o.rate = c.sampleRate; const q = c.close(); if (q && q.catch) q.catch(() => {}); } } } catch (e) { /* ignore */ }
+    AUD.log.push(o); if (AUD.log.length > 20) AUD.log.shift();
+    return o;
+  }
+  function restorePlayback() { // 'auto' first, then 'playback', so the change is always applied
+    try { const a = navigator.audioSession; if (!a) return; a.type = 'auto'; a.type = 'playback'; } catch (e) { /* ignore */ }
+  }
+  function micRestoreDone() {
+    micHoldT = null;
+    restorePlayback();
+    // let the sound that was waiting play on the element/context that is already unlocked (a brand-new one could not start
+    // outside a tap on iOS), then mark both for rebuilding on the next tap, as v9.8 did
+    if (Rec.resumeAudio) Rec.resumeAudio();
+    if (FX.resumeHeld) FX.resumeHeld();
+    if (Rec.afterMic) Rec.afterMic();
+    if (FX.afterMic) FX.afterMic();
+    micRestoreAt = Date.now();
+    AUD.after = audioSnap('after');
+  }
+  // before a clip: if a listen happened and the session is no longer on playback, put it back
+  window.__micRestore = () => {
+    if (!micUsed || micOpen || micHoldT) return;
+    try { const a = navigator.audioSession; if (a && a.type !== 'playback' && a.type !== 'auto') restorePlayback(); } catch (e) { /* ignore */ }
+  };
+  function micBegin() {
+    micOpen = true; micUsed = true;
+    if (micHoldT) { clearTimeout(micHoldT); micHoldT = null; } // a new listen during the hold: cancel the pending restore
+    if (Rec.holdAudio) Rec.holdAudio(false);
+    AUD.before = audioSnap('before');
+    audioSessionType('play-and-record');
+  }
   function micEnd() {
     if (!micOpen) return; micOpen = false;
     (window.__micTracks || []).forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); window.__micTracks = []; // defensive: no streams are opened
-    audioSessionType('playback');
-    if (Rec.afterMic) Rec.afterMic();
-    if (FX.afterMic) FX.afterMic();
+    if (Rec.release) Rec.release();
+    if (Rec.holdAudio) Rec.holdAudio(true);
+    if (micHoldT) clearTimeout(micHoldT);
+    micHoldT = setTimeout(micRestoreDone, micHoldMs());
   }
   function stopRec() {
     clearRecTimers();
@@ -1140,6 +1187,25 @@
     micEnd();
     document.querySelectorAll('.vmic.on').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); const l = b.querySelector('.vmic-label'); if (l) l.textContent = 'Say it'; });
     document.querySelectorAll('.mic.on').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); const l = b.querySelector('.mic-label'); if (l) l.textContent = 'Tap to speak'; });
+  }
+  // v9.19 Settings readout: audio session type/state and the audio hardware sample rate, at start-up, before and after a speaking drill
+  function audioRow(label, o) {
+    if (!o) return '<div>' + label + ': <span class="muted">—</span></div>';
+    const t = new Date(o.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const sess = o.supported ? esc(o.type || '?') + (o.state ? ' · ' + esc(o.state) : '') : 'not supported here';
+    return '<div>' + label + ' <span class="muted">(' + t + ')</span>: session <b>' + sess + '</b> · sample rate <b>' + (o.rate ? o.rate.toLocaleString('en-US') + ' Hz' : '?') + '</b></div>';
+  }
+  function audioDebugHtml() {
+    if (!AUD.base) AUD.base = audioSnap('start');
+    const now = audioSnap('now');
+    return audioRow('At start-up', AUD.base) + audioRow('Before last speaking drill', AUD.before) + audioRow('After last speaking drill', AUD.after) + audioRow('Now', now) +
+      '<div style="margin-top:4px">Good: session <b>playback</b> (or auto) and the same sample rate as at start-up. If after a speaking drill the session says <b>play-and-record</b> or the sample rate drops, the sound is in the low-quality phone-call mode.</div>';
+  }
+  setTimeout(() => { if (!AUD.base) AUD.base = audioSnap('start'); }, 1500); // v9.19: start-up audio status, before any speaking drill
+  function bindAudioDebug() {
+    const d = document.getElementById('audioDbg'); if (!d) return;
+    const draw = () => { const b = document.getElementById('audioDbgBody'); if (b) b.innerHTML = audioDebugHtml(); };
+    d.addEventListener('toggle', () => { if (d.open) draw(); });
   }
   function releaseAudio() { // free the audio session before the mic takes it (pause + drop the clip, cancel device speech)
     if (Rec.release) Rec.release(); else if (Rec.stop) Rec.stop();
@@ -1841,13 +1907,14 @@
       <p class="muted small">Use this only to correct the number. Today counts once you finish a lesson.</p>
       ${voiceSettingsHtml()}
       ${syncSettingsHtml()}
+      <details class="audiodbg" id="audioDbg"><summary>🔊 Audio status <span class="muted small">(for checking sound quality)</span></summary><div id="audioDbgBody" class="muted small"></div></details>
       <h3>Backup</h3>
       <div class="row wrap"><button class="btn secondary" id="exp">Export progress</button><button class="btn secondary" id="copy">Copy to clipboard</button><label class="btn secondary">Import file<input id="imp" type="file" accept="application/json,.json" hidden></label></div>
       <textarea id="paste" placeholder="…or paste a backup here and tap Import pasted" rows="2"></textarea>
       <div class="row wrap"><button class="btn secondary" id="impPaste">Import pasted</button><button class="btn secondary" id="replace">Retake placement</button><button class="btn danger" id="reset">Reset everything</button></div>
       <p class="muted small">App ${APP_VERSION} · Content v${C.version} · ${C.units.length} units · ${IDX.wordOrder.length} words · ${Object.keys(C.patterns).length} patterns</p>
       </main><div id="toast" class="toast"></div>`;
-    bindSpeak(); bindVoiceSettings(); bindSyncSettings();
+    bindSpeak(); bindVoiceSettings(); bindSyncSettings(); bindAudioDebug();
     document.getElementById('back').onclick = () => renderHome();
     app.querySelectorAll('.unpark').forEach(b => b.onclick = () => { unpark(b.dataset.id); renderProgress(); });
     app.querySelectorAll('.unhide').forEach(b => b.onclick = () => { const h = rh[+b.dataset.k]; if (h) { undoHide(h); renderProgress(); toast(`${hiddenLabel(h.id)} is back in rotation`); } });

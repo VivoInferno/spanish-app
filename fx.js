@@ -9,6 +9,7 @@
   let stale = false;
   function unlock() { // iOS: create/resume the AudioContext inside a user gesture
     try {
+      if (root.Rec && Rec.held && Rec.held()) return; // v9.19: nothing starts the audio output during the post-mic hold
       if (stale) { stale = false; try { if (ctx) ctx.close(); } catch (e) { /* ignore */ } ctx = null; master = null; unlocked = false; } // v9.8: rebuilt after the mic
       if (!ctx) {
         const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return;
@@ -30,21 +31,25 @@
     o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   const ready = () => { if (!soundOn() || !ctx) return false; if (ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx.state === 'running'; };
+  // v9.19: while the post-mic hold is on, a chime waits (at most one, the latest) and plays right after the hold
+  let heldSound = null;
+  const gate = fn => { if (root.Rec && Rec.held && Rec.held()) { heldSound = fn; return true; } return false; };
+  const FX_resume = () => { const f = heldSound; heldSound = null; if (f) try { f(); } catch (e) { /* ignore */ } };
   const sounds = {
-    correct() { if (!ready()) return; // bright rising two-note chime (C6 → G6) with a soft octave shimmer
+    correct() { if (gate(() => sounds.correct())) return; if (!ready()) return; // bright rising two-note chime (C6 → G6) with a soft octave shimmer
       note(1046.5, 0, 0.16, { type: 'triangle', gain: 0.45 }); note(2093, 0, 0.10, { gain: 0.08 });
       note(1568, 0.085, 0.32, { type: 'triangle', gain: 0.5 }); note(3136, 0.085, 0.18, { gain: 0.07 }); },
-    miss() { if (!ready()) return; // soft, low, slightly falling — not a buzzer
+    miss() { if (gate(() => sounds.miss())) return; if (!ready()) return; // soft, low, slightly falling — not a buzzer
       note(329.6, 0, 0.22, { type: 'sine', gain: 0.35, attack: 0.015, glideTo: 277 });
       note(246.9, 0.09, 0.28, { type: 'sine', gain: 0.28, attack: 0.02, glideTo: 220 }); },
-    tap() { if (!ready() || speaking()) return; note(880, 0, 0.035, { type: 'sine', gain: 0.12, attack: 0.002, glideTo: 660 }); },
-    stone() { if (!ready()) return; [783.99, 1046.5, 1318.5].forEach((f, i) => note(f, i * 0.06, 0.35, { type: 'triangle', gain: 0.28 })); },
-    goal() { if (!ready()) return; // daily goal reached: soft rising E–G#–B–E, a little brighter than "complete"
+    tap() { if (root.Rec && Rec.held && Rec.held()) return; if (!ready() || speaking()) return; note(880, 0, 0.035, { type: 'sine', gain: 0.12, attack: 0.002, glideTo: 660 }); },
+    stone() { if (gate(() => sounds.stone())) return; if (!ready()) return; [783.99, 1046.5, 1318.5].forEach((f, i) => note(f, i * 0.06, 0.35, { type: 'triangle', gain: 0.28 })); },
+    goal() { if (gate(() => sounds.goal())) return; if (!ready()) return; // daily goal reached: soft rising E–G#–B–E, a little brighter than "complete"
       [659.25, 830.61, 987.77, 1318.5].forEach((f, i) => note(f, i * 0.09, 0.5, { type: 'triangle', gain: 0.24, attack: 0.012 }));
       note(2637, 0.3, 0.25, { gain: 0.05 }); },
-    pause() { if (!ready()) return; // "can't listen now": two soft falling notes, quieter than a miss
+    pause() { if (gate(() => sounds.pause())) return; if (!ready()) return; // "can't listen now": two soft falling notes, quieter than a miss
       note(698.46, 0, 0.12, { type: 'sine', gain: 0.16, attack: 0.004 }); note(523.25, 0.07, 0.2, { type: 'sine', gain: 0.14, attack: 0.006 }); },
-    complete() { if (!ready()) return; // gentle C-major chord, lightly arpeggiated
+    complete() { if (gate(() => sounds.complete())) return; if (!ready()) return; // gentle C-major chord, lightly arpeggiated
       [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(f, i * 0.05, 0.9 - i * 0.05, { type: 'triangle', gain: 0.22, attack: 0.02 })); }
   };
   const vibrate = p => { try { if (getSettings().sound !== false && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } };
@@ -111,6 +116,7 @@
     pause(el) { sounds.pause(); vibrate(8); retrigger(el, 'fx-pop'); retrigger(document.querySelector('main.card'), 'fx-dim'); },
     // v9.8: the mic put iOS on the call route; the context is closed and rebuilt on the next tap (playback route)
     afterMic() { stale = true; if (ctx) try { ctx.close(); } catch (e) { /* ignore */ } ctx = null; master = null; unlocked = false; },
+    resumeHeld() { FX_resume(); },
     get ctx() { return ctx; },
     sounds
   };
