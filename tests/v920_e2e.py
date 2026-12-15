@@ -1,4 +1,4 @@
-"""v9.20 drag-and-drop in word-bank (sentence builder) drills: drag a bank tile into any gap of the answer line (middle, start),
+"""v9.21 drag-and-drop in word-bank (sentence builder) drills: drag a bank tile into any gap of the answer line (middle, start),
 move a placed tile, drag a placed tile back to the bank / off the line, taps unchanged, a shaky tap is still a tap,
 long-press "Not a priority" still works, prefilled retry words stay fixed, no page scroll while dragging, Check never moves,
 grading uses the order in the line. Runs with touch pointers on Chromium (CDP touch) and mouse-style pointer drags on WebKit (iPhone 15).
@@ -61,8 +61,8 @@ async def main():
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(400)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.20' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
-              'v9.19-era data → v9.20 losslessly (items, path, daily, streak)')
+        check(await pg.evaluate("__app.version") == 'v9.21' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
+              'v9.19-era data → v9.21 losslessly (items, path, daily, streak)')
         ptr = Ptr(pg, ENGINE); await ptr.setup(); LIFT = 0  # aim is the pointer itself; the floating tile floats above it
         await pg.evaluate("__app.openStone('u3', 2)"); await pg.wait_for_selector('.card'); await pg.wait_for_timeout(250)
         cands = await pg.evaluate("__app.content.units.flatMap(u => u.sentences).filter(s => { const n = s.es.replace(/[¿?¡!.,;:“”\"]/g, '').split(/\\s+/).length; return n >= 5 && n <= 7; })")

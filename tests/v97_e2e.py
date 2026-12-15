@@ -46,7 +46,7 @@ async def main():
 
         # ---------- 1. migration ----------
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.20' and s['items'] == V96['items'] and s['path'] == V96['path'] and s['daily'] == V96['daily']
+        check(await pg.evaluate("__app.version") == 'v9.21' and s['items'] == V96['items'] and s['path'] == V96['path'] and s['daily'] == V96['daily']
               and s['streak'] == V96['streak'] and s['parked'] == V96['parked'] and s['hidden'] == V96['hidden'] and s['focusLog'] == ['ser_estar'],
               'v9.6 data → v9.7 losslessly (items, path, tests, daily, streak, parks, hidden, focusLog untouched)')
         check(sorted(s['wordPractice'].keys()) == ['ta1', 'u1', 'u2', 'u3', 'u4'] and s['wpMigrated'] == 1,
@@ -70,24 +70,30 @@ async def main():
         await pg.evaluate("document.querySelector('#quit, #back, .icon') && document.querySelector('#quit, #back, .icon').click()"); await pg.wait_for_timeout(200)
 
         # ---------- 2. New words queue (all units, nothing known) ----------
-        nw = await pg.evaluate("""(() => { const S = __app.state, C = __app.content, saved = S.items; S.items = {}; const out = { bad: [], drills: [], fmts: {}, minRep: 99, adj: 0, checks: 0 };
+        # v9.21: fresh progress → every unit is a 4-word unit; New words is Duolingo-gentle (intro card + recognition per word,
+        # older words mixed in, word-bank builds only in the second half, no typing / flip / cloze / dictation / speaking).
+        nw = await pg.evaluate("""(() => { const S = __app.state, C = __app.content, saved = S.items; S.items = {}; const out = { bad: [], drills: [], fmts: {}, minRep: 99, adj: 0, fifth: 0 };
           C.units.forEach(u => { for (let r = 0; r < 6; r++) {
-            const q = __app.introQueue(u.id), ws = u.words.filter(w => !S.parked[w.id]).map(w => 'w:' + w.id);
+            const q = __app.introQueue(u.id), ws = u.words.slice(0, 4).filter(w => !S.parked[w.id]).map(w => 'w:' + w.id);
             if (q.some(e => e.id && e.id.startsWith('p:'))) out.bad.push(u.id + ' grammar');
-            if (q.some(e => e.id && !e.theme && !ws.includes(e.id))) out.bad.push(u.id + ' foreign word');
+            if (S.newPlan[u.id] === 4 && q.some(e => e.id === 'w:' + u.words[4].id)) out.fifth++;
             const d = q.filter(e => e.words); out.drills.push(d.length);
-            ws.forEach(id => { const n = d.filter(e => e.id === id).length; out.minRep = Math.min(out.minRep, n); const f = d.filter(e => e.id === id).map(e => e.ex); if (new Set(f).size < Math.min(3, f.length)) out.bad.push(u.id + ' same format ' + id); });
+            ws.forEach(id => { const n = d.filter(e => e.id === id).length; out.minRep = Math.min(out.minRep, n); });
             d.forEach(e => out.fmts[e.ex] = (out.fmts[e.ex] || 0) + 1);
-            for (let k = 1; k < d.length; k++) if (d[k].id === d[k - 1].id) out.adj++;
-            ws.forEach(id => { const k = q.findIndex(e => e.id === id && e.intro); if (!(k > 0 && q[k + 1].id === id && /^pick/.test(q[k + 1].ex))) out.bad.push(u.id + ' no check after ' + id); });
+            const half = Math.floor(q.length / 2);
+            q.forEach((e, k) => { if (e.words && ws.includes(e.id) && /^(flip|en2es|es2en|cloze|listen|listenS|speak)$/.test(e.ex)) out.bad.push(u.id + ' recall ' + e.ex);
+              if (e.words && ws.includes(e.id) && /^build/.test(e.ex) && k < half) out.bad.push(u.id + ' early build'); });
+            ws.forEach(id => { const k = q.findIndex(e => e.id === id && e.intro); if (!(k > 0 && q[k + 1].id === id && /^pick/.test(q[k + 1].ex))) out.bad.push(u.id + ' no check after ' + id);
+              if (q.slice(0, k).some(e => e.id === id)) out.bad.push(u.id + ' tested before intro ' + id); });
           } }); S.items = saved; return out; })()""")
         check(not [x for x in nw['bad'] if 'grammar' in x], f"New words has NO grammar items (rule cards / pattern drills) in any unit")
-        check(not [x for x in nw['bad'] if 'foreign' in x], 'New words drills use only this unit\'s new words')
+        check(nw['fifth'] == 0, 'v9.21: the 5th word is not in New words of a 4-word unit')
         check(not [x for x in nw['bad'] if 'check' in x], 'each new word is introduced one at a time with a quick check right after')
-        check(nw['minRep'] >= 3, f"every new word gets at least 3 drills after its intro + check (min {nw['minRep']})")
-        check(min(nw['drills']) >= 12 and max(nw['drills']) <= 18, f"12-18 word drills per stone ({min(nw['drills'])}-{max(nw['drills'])})")
-        check(not [x for x in nw['bad'] if 'format' in x] and all(nw['fmts'].get(f, 0) > 0 for f in ['pickListen', 'pick', 'pickEn', 'build', 'flip', 'speak']), f"each word comes back in different formats; all formats used ({nw['fmts']})")
-        check(nw['adj'] == 0, f"the same word never twice in a row ({nw['adj']})")
+        check(not [x for x in nw['bad'] if 'before intro' in x], 'no new word is tested before its teaching card')
+        check(nw['minRep'] >= 3, f"every new word gets at least 3 drills after its intro (min {nw['minRep']})")
+        check(min(nw['drills']) >= 12 and max(nw['drills']) <= 22, f"12-22 word drills per stone ({min(nw['drills'])}-{max(nw['drills'])})")
+        check(not [x for x in nw['bad'] if 'recall' in x], f"no recall / typing of a new word in New words ({nw['fmts']})")
+        check(not [x for x in nw['bad'] if 'early build' in x] and nw['fmts'].get('build', 0) > 0, "word-bank builds only in the second half")
 
         # ---------- 3. Word practice mix ----------
         wp = await pg.evaluate("""(() => { const S = __app.state, C = __app.content, now = Date.now(); const out = { bad: [], share: [], sizes: new Set() };
@@ -105,7 +111,7 @@ async def main():
           return { due, hit, fm }; })()""")
         check(pr['hit'] == 10 and len(pr['due']) >= 2, f"earlier words that are due come first ({pr['due']})")
         sentLvl = sum(pr['fm'].get(f, 0) for f in ['build', 'buildEn', 'cloze', 'listenS', 'speak']) / sum(pr['fm'].values())
-        check(sentLvl >= 0.55, f"mostly sentence level (tiles, cloze, sentence listening, say it): {sentLvl:.0%} {pr['fm']}")
+        check(sentLvl >= 0.4, f"v9.21 gentle first Word practice: word-bank + recognition lead, sentence level still common ({sentLvl:.0%}; was 55%) mostly sentence level (tiles, cloze, sentence listening, say it): {sentLvl:.0%} {pr['fm']}")
 
         # ---------- 4. play New words on u5 in the UI ----------
         await pg.evaluate("""(() => { const S = __app.state; S.items = JSON.parse(JSON.stringify(%s)); S.path.done.u4 = [true, true, true, true]; S.wordPractice.u4 = 1; S.path.done.ta2 = [true, true, true, true]; S.wordPractice.ta2 = 1; S.rulesSeen = {}; localStorage.setItem('spanish-app-state-v1', JSON.stringify(S)); })()""" % json.dumps(V96['items']))

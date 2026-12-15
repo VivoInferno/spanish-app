@@ -83,7 +83,7 @@ async def main():
         V7 = strip_meta(json.load(open(FIX + 'v7-export.json')))
         ctx = await new_ctx(b, p, V7); page = await ctx.new_page(); page.on('pageerror', lambda e: errors.append(str(e)))
         await page.goto(URL); await page.wait_for_selector('.stone')
-        check(await page.evaluate("__app.version") == 'v9.20', 'app version is v9.5')
+        check(await page.evaluate("__app.version") == 'v9.21', 'app version is v9.5')
         await page.wait_for_timeout(700)
 
         # ---- voice choice ----
@@ -228,7 +228,7 @@ async def main():
         check(tq['len'] == [15] and tq['builds'] == [3] and all(tq.get(t) for t in ['flip', 'pick', 'speak', 'cloze', 'listen', 'en2es']), f'unit test stays 12 vocab + 3 sentences, using flip / pick / speak / cloze / listen / en2es ({tq})')
         mix = await page.evaluate("""(() => { const c = {}; ['u1','u2','u9','u10'].forEach(u => { for (let r = 0; r < 15; r++) { __app.introQueue(u).forEach(e => { if (e.ex) c['i:' + e.ex] = (c['i:' + e.ex] || 0) + 1; }); __app.practiceQueue(u).forEach(e => { if (e.ex) c['p:' + e.ex] = (c['p:' + e.ex] || 0) + 1; }); } });
             const ids = __app.content.units.flatMap(u => u.words.map(w => w.id)); for (let r = 0; r < 10; r++) ids.forEach(id => { const k = __app.makeExercise({ id: 'w:' + id }); const t = k.pick ? 'pick' : k.flip ? 'flip' : k.kind; c['r:' + t] = (c['r:' + t] || 0) + 1; }); return c; })()""")
-        check(all(mix.get(k) for k in ['i:pick', 'i:pickEn', 'i:flip', 'i:speak', 'p:flip', 'p:speak', 'p:pickEn', 'r:pick', 'r:flip', 'r:speak', 'r:build']), f'new drills are mixed into intro, practice and review ({mix})')
+        check(all(mix.get(k) for k in ['i:pick', 'i:pickEn', 'i:build', 'i:pickListen', 'p:flip', 'p:speak', 'p:pickEn', 'r:pick', 'r:flip', 'r:speak', 'r:build']), f'new drills are mixed into intro, practice and review ({mix})')
 
         # ---- story: hints on lines + one say-the-line moment ----
         await page.evaluate("__app.openStone('u10', 1)"); await page.wait_for_selector('.story')

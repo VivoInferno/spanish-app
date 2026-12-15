@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.20'; // keep in sync with CACHE in sw.js (espanol-v9-18)
+  const APP_VERSION = 'v9.21'; // keep in sync with CACHE in sw.js (espanol-v9-18)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -67,6 +67,9 @@
     if (!raw.wpMigrated) { Object.entries(s.path.done || {}).forEach(([uid, d]) => { if (Array.isArray(d) && d[0] && !s.wordPractice[uid]) s.wordPractice[uid] = 1; }); }
     s.wpMigrated = 1;
     // v9.9: mod (ms, last local change) is an optional addition for cloud sync; schema stays 5
+    // v9.21: newPlan (unit → 4 or 5): 4 = New words teaches 4 and the 5th word comes in Word practice; 5 = unchanged.
+    // Optional addition; schema stays 5. Items / path untouched.
+    if (raw.newPlan && typeof raw.newPlan === 'object' && !Array.isArray(raw.newPlan)) s.newPlan = raw.newPlan; else delete s.newPlan;
     s.mod = +raw.mod || 0;
     // v9.18: tz = the device's IANA time zone, recorded so the cloud /summary endpoint (iPhone widget) reads S.daily's local-day keys in the same zone. Optional; schema stays 5.
     s.tz = typeof raw.tz === 'string' ? raw.tz : '';
@@ -965,9 +968,10 @@
 
   function renderTheme(entry) {
     const u = C.units[IDX.unitIdx[run.uid]];
-    const fresh = u.words.filter(w => !S.parked[w.id] && !knownCard(S.items[wid(w.id)]));
-    const known = u.words.filter(w => !S.parked[w.id] && knownCard(S.items[wid(w.id)]));
-    const parked = u.words.filter(w => S.parked[w.id]);
+    const uw = unitNewWords(u);
+    const fresh = unitNewWords(u).filter(w => !S.parked[w.id] && !knownCard(S.items[wid(w.id)]));
+    const known = uw.filter(w => !S.parked[w.id] && knownCard(S.items[wid(w.id)]));
+    const parked = uw.filter(w => S.parked[w.id]);
     app.innerHTML = progressBar() + `<main class="card"><div class="label">Unit ${IDX.section.units.indexOf(u.id) + 1} · ${esc(IDX.section.cefr)}${u.ta ? ' · <span class="badge ta">Tres Aguas</span>' : ''}</div>
       <h1>${esc(u.title)}</h1><p class="muted">${esc(u.titleEn)}</p>${u.note ? `<p class="muted small">${esc(u.note)}</p>` : ''}
       <h3>New in this unit</h3><ul class="list">${fresh.map(w => `<li><span><span class="badge new">NEW</span> ${wordSpan(w.id, w.es)}</span><span class="muted">${esc(w.en)}</span></li>`).join('') || '<li class="muted">Nothing new — you already know these.</li>'}</ul>
@@ -1588,17 +1592,78 @@
     else setTimeout(() => document.getElementById('next') && document.getElementById('next').focus(), 30);
   }
   function advance() { if (!run || !stepOk()) return; clearTimeout(run.timer); stopRec(); closeHint(); run.i++; nextCard(); }
+  // ---------- v9.21: 4 new words per unit ----------
+  // Content keeps its 5 words per unit (sentences, stories and recorded audio unchanged). Units already started (any stone
+  // done, or any of their words already studied) when v9.21 first ran keep introducing all 5 in New words.
+  // Every other unit, and every unit added later, introduces 4 in New words; its 5th word is not dropped: it gets its own
+  // teaching card + easy recognition checks at the start of the same unit's Word practice (lesson 2), before the Story.
+  const NEW_PER_UNIT = 4;
+  function unitStarted(uid) {
+    const u = C.units[IDX.unitIdx[uid]];
+    return STONES.some(t => stoneDone(uid, t.s)) || !!S.path.testedOut[uid] || u.words.some(w => !!S.items[wid(w.id)]);
+  }
+  function planNewWords() {
+    const plan = S.newPlan && typeof S.newPlan === 'object' ? S.newPlan : {};
+    let changed = !S.newPlan;
+    C.units.forEach(u => {
+      if (plan[u.id] === 4 || plan[u.id] === 5) return;
+      plan[u.id] = unitStarted(u.id) ? 5 : NEW_PER_UNIT; changed = true;
+    });
+    S.newPlan = plan; if (S.newCarry) { delete S.newCarry; changed = true; }
+    if (changed) localStorage.setItem(KEY, JSON.stringify(S)); // not an edit: no mod / tz change
+
+  }
+  const fourUnit = u => !!S.newPlan && S.newPlan[u.id] === 4;
+  // words introduced in the New words stone
+  function unitNewWords(u) { return fourUnit(u) ? u.words.slice(0, NEW_PER_UNIT) : u.words.slice(); }
+  // the 5th word, taught at the start of Word practice (4-word units only)
+  function laterWords(u) { return fourUnit(u) ? u.words.slice(NEW_PER_UNIT) : []; }
+  // older words he already knows, for mixing into the new-word lessons (earlier units, studied, not parked)
+  function olderWords(u) {
+    const out = [];
+    unitsUpTo(u.id).slice(0, -1).forEach(x => x.words.forEach(w => { if (!S.parked[w.id] && S.items[wid(w.id)]) out.push(w); }));
+    return out;
+  }
+
   // ---------- stone builders ----------
+  // append drills, never letting the same word follow itself (look ahead for the next different one)
+  function pushSpread(q, list) {
+    list = list.slice();
+    while (list.length) {
+      const last = q[q.length - 1], lastId = last && !last.intro ? last.id : null;
+      let k = list.findIndex(e => e.id !== lastId); if (k < 0) k = 0;
+      q.push(list.splice(k, 1)[0]);
+    }
+  }
+  const isNewWord = w => !S.parked[w.id] && !knownCard(S.items[wid(w.id)]);
   function introQueue(u) {
     const q = [{ theme: true, id: '' }];
-    const fresh = u.words.filter(w => !S.parked[w.id] && !knownCard(S.items[wid(w.id)]));
-    // first check right after each new word: the 3-choice picker (alternating directions)
-    fresh.forEach((w, k) => { q.push({ id: wid(w.id), intro: true }); q.push({ id: wid(w.id), ex: k % 2 ? 'pick' : 'pickEn' }); });
-    // v9.7: no grammar in this stone (rule cards and pattern drills moved to Practice). After the intros, 12-18 drills on the
-    // new words only: every new word comes back at least 3 more times, each time in a different format, recognition first
-    // (picker, listen-and-pick), then short production (tiles, flip, translate), then sentence level (say it, tiles, cloze).
-    const ws = fresh.length ? fresh : u.words.filter(w => !S.parked[w.id]);
-    q.push(...wordDrills(ws, Math.min(18, Math.max(12, 3 * ws.length)), true));
+    const fresh = unitNewWords(u).filter(isNewWord);
+    if (!fresh.length) { // nothing new (all known / parked): a short recognition round on the unit's words
+      unitNewWords(u).filter(w => !S.parked[w.id]).forEach((w, k) => q.push({ id: wid(w.id), ex: ['pickEn', 'pick', 'pickListen'][k % 3], words: true }));
+      return q;
+    }
+    // v9.21 Duolingo-gentle New words: one new word at a time — its teaching card, then two easy recognition checks
+    // (3-choice pickers, listen-and-pick) right away, with an older known word in between. Only in the second half, after
+    // every new word has been recognised several times, come word-bank sentence builds (tap any word for a hint).
+    // No typing, flip cards, cloze, dictation or speaking of a new word here, and no grammar.
+    const old = shuffle(olderWords(u)); let oi = 0;
+    const oldOne = f => old.length ? { id: wid(old[oi++ % old.length].id), ex: f, words: true, old: true } : null;
+    fresh.forEach((w, k) => {
+      q.push({ id: wid(w.id), intro: true });
+      q.push({ id: wid(w.id), ex: k % 2 ? 'pick' : 'pickEn', words: true });
+      const o = oldOne(k % 2 ? 'pickEn' : 'pick'); if (o) q.push(o);
+      q.push({ id: wid(w.id), ex: 'pickListen', words: true });
+    });
+    // mixed recognition round: every new word once more, in a different picker, older words spread in
+    const mix = shuffle(fresh).map((w, j) => ({ id: wid(w.id), ex: ['pickListen', 'pick', 'pickEn'][j % 3], words: true }));
+    const o1 = oldOne('pick'); if (o1) mix.splice(Math.min(2, mix.length), 0, o1);
+    pushSpread(q, mix);
+    // second half: word-bank building on the new words, an older word mixed in, then a couple more builds
+    const builds = shuffle(fresh).map((w, j) => { const f = j % 2 ? 'buildEn' : 'build'; return { id: wid(w.id), ex: fmtOk(f, w.id) ? f : 'pickEn', words: true }; });
+    const o2 = oldOne('build'); if (o2) builds.splice(Math.min(1, builds.length), 0, fmtOk('build', o2.id.slice(2)) ? o2 : Object.assign(o2, { ex: 'pickEn' }));
+    shuffle(fresh).slice(0, 2).forEach(w => builds.push({ id: wid(w.id), ex: fmtOk('build', w.id) ? 'build' : 'pick', words: true }));
+    pushSpread(q, builds);
     return q;
   }
   const WD_ROUNDS = [['pickListen', 'pickEn', 'pick'], ['build', 'flip', 'es2en', 'buildEn'], ['speak', 'build', 'cloze', 'en2es', 'listen']];
@@ -1606,17 +1671,20 @@
   const hasSent = id => (IDX.sentByWord[id] || []).length > 0;
   function fmtOk(f, id) { return (f === 'build' || f === 'buildEn') ? shortSent(id) : (f === 'cloze' || f === 'listenS' || f === 'speak') ? hasSent(id) : true; }
   // n drills over the words ws in rounds (each word once per round, different format each time, never the same word twice in a row)
-  function wordDrills(ws, n, rounds) {
+  function wordDrills(ws, n, rounds, gentle) {
     const out = [], used = {};
     for (let r = 0; out.length < n && ws.length; r++) {
       let order = shuffle(ws.slice());
       for (let t = 0; t < 10 && out.length && order.length > 1 && order[0].id === out[out.length - 1].id.slice(2); t++) order = shuffle(order);
-      const R = rounds ? WD_ROUNDS[Math.min(r, WD_ROUNDS.length - 1)] : WP_FMTS, off = Math.floor(Math.random() * R.length);
+      const R = rounds ? WD_ROUNDS[Math.min(r, WD_ROUNDS.length - 1)] : gentle ? WP_EASY : WP_FMTS, off = Math.floor(Math.random() * R.length);
       for (const [j, w] of order.entries()) {
         if (out.length >= n) break;
         // formats rotate across the words of a round, so every format of the round shows up
         const fmts = R.slice((off + j) % R.length).concat(R.slice(0, (off + j) % R.length)).concat(rounds ? shuffle(WD_ROUNDS.flat()) : []);
-        const f = fmts.find(x => fmtOk(x, w.id) && !(used[w.id] || []).includes(x)) || fmts.find(x => fmtOk(x, w.id)) || 'en2es';
+        let f = fmts.find(x => fmtOk(x, w.id) && !(used[w.id] || []).includes(x)) || fmts.find(x => fmtOk(x, w.id)) || 'en2es';
+        // v9.21 gentle Word practice: a recall format only once the word has been recognised several times, and only in the
+        // second half of the lesson; otherwise a word-bank build
+        if (gentle && RECALL.includes(f) && !(recognised(w.id) && out.length >= n / 2)) f = fmtOk('build', w.id) ? 'build' : 'pickEn';
         (used[w.id] = used[w.id] || []).push(f);
         out.push({ id: wid(w.id), ex: f, words: true });
       }
@@ -1625,20 +1693,38 @@
   }
   // v9.7 Word practice stone: 14 drills, ~65% this unit's words and ~35% earlier words (due today and weak ones first),
   // mostly sentence level. No grammar-focus drills.
+  // v9.21: Word practice is lesson 2 — word-bank building and recognition first; recall (typing, flip, cloze, dictation) only
+  // for a new word that has already been recognised several times (reps >= 3), and never more than a few of them.
   const WP_FMTS = ['build', 'cloze', 'listenS', 'speak', 'en2es', 'buildEn', 'listen', 'flip'];
+  const WP_EASY = ['build', 'buildEn', 'pickEn', 'pick', 'pickListen', 'build', 'pickEn', 'buildEn'];
+  const RECALL = ['cloze', 'listenS', 'en2es', 'flip', 'listen'];
+  const recognised = id => { const c = S.items[wid(id)]; return !!c && ((c.reps || 0) >= 3 || c.known); };
   const WP_N = 14;
   function wordPracticeQueue(u, n) {
     n = n || WP_N; const now = Date.now(), eod = endOfToday();
     const cur = u.words.filter(w => !S.parked[w.id]);
-    const old = [];
-    unitsUpTo(u.id).slice(0, -1).forEach(x => x.words.forEach(w => { if (!S.parked[w.id] && S.items[wid(w.id)]) old.push(w); }));
+    const old = olderWords(u);
     const score = w => { const c = S.items[wid(w.id)]; return (c.due <= eod ? 0 : 2) + ((c.lapses || 0) > 0 || c.s < 7 ? 0 : 1) + SRS.currentR(c, now) * 0.5 + Math.random() * 0.4; };
     old.sort((a, b) => score(a) - score(b));
     const nOld = Math.min(old.length, n - Math.round(n * 0.65));
-    const a = wordDrills(cur, n - nOld, false), b = wordDrills(old.slice(0, nOld), nOld, false);
+    const gentle = !stoneDone(u.id, 'w'); // first time through: gentle ramp; redoing the stone later uses the full mix
+    const a = wordDrills(cur, n - nOld, false, gentle), b = wordDrills(old.slice(0, nOld), nOld, false);
     // spread the earlier words evenly through the run
     const q = a.slice(), step = (q.length + 1) / (b.length + 1);
     b.forEach((e, k) => q.splice(Math.round(step * (k + 1)) + k, 0, e));
+    // v9.21: in a 4-word unit the 5th word is met here, gently: its teaching card, two recognition checks, then it joins
+    // the drills (word-bank / recognition only until it has been recognised a few times).
+    const late = laterWords(u).filter(w => !S.parked[w.id] && !S.items[wid(w.id)]);
+    if (late.length) {
+      const head = [];
+      late.forEach(w => head.push({ id: wid(w.id), intro: true }, { id: wid(w.id), ex: 'pickEn', words: true }, { id: wid(w.id), ex: 'pickListen', words: true }));
+      const ids = new Set(late.map(w => wid(w.id)));
+      q.forEach(e => { if (ids.has(e.id) && RECALL.concat(['speak']).includes(e.ex)) e.ex = fmtOk('build', e.id.slice(2)) ? 'build' : 'pick'; });
+      // keep the stone at 14 drills: the two recognition checks take the place of two later drills that are not on the 5th word
+      let drop = head.filter(e => !e.intro).length;
+      for (let k = q.length - 1; k >= 0 && drop > 0; k--) if (!ids.has(q[k].id)) { q.splice(k, 1); drop--; }
+      return head.concat(q);
+    }
     return q;
   }
   // ---------- v9.6 grammar focus: one pattern per practice / review session, about 8 drills on it ----------
@@ -2113,7 +2199,7 @@
       const d = JSON.parse(txt); if (!d || !d.v || !d.items) throw new Error('not a backup');
       if (!silent && !confirm('Replace current progress with this backup?')) return false;
       delete d.exportedAt; delete d.app; delete d.appVersion;
-      S = normalize(d); migratePath(); applyStartParked(); save(); FX.applyClasses();
+      S = normalize(d); migratePath(); applyStartParked(); planNewWords(); save(); FX.applyClasses();
       if (!silent) { renderProgress(); alert('Imported.'); }
       return true;
     } catch (e) { if (!silent) alert('Could not import: ' + e.message); return false; }
@@ -2322,7 +2408,7 @@
       canApply: () => !inSession(),
       set: merged => {
         const keepDev = { listenPauseUntil: S.listenPauseUntil, speakPauseUntil: S.speakPauseUntil };
-        S = normalize(Object.assign(merged, keepDev)); delete S.needsPathMigration; applyStartParked();
+        S = normalize(Object.assign(merged, keepDev)); delete S.needsPathMigration; applyStartParked(); if (C) planNewWords();
         localStorage.setItem(KEY, JSON.stringify(S)); FX.applyClasses(); // no mod bump: merging isn't a new local edit
         if (inSession()) return;
         if (app.querySelector('#syncBox')) renderProgress(); else if (document.getElementById('daybar') || app.querySelector('main.intro')) renderHome();
@@ -2392,6 +2478,7 @@
     initVoices();
     initSync();
     if (Sync.connected) await Promise.race([Sync.now('open'), new Promise(r => setTimeout(r, 3000))]); // v9.9: open on the latest progress
+    planNewWords(); // v9.21: freeze which words each unit introduces (4 for units not started yet), after the cloud copy is merged
     await initRecorded();
     renderHome();
   }
