@@ -353,3 +353,14 @@ html.kb-up .flipstack{height:100px;margin-bottom:18px}
 html.kb-up .skip-link{margin-top:6px;padding-top:6px;padding-bottom:6px}
 html.kb-up .newlabel{margin-bottom:2px}
 details.audiodbg{margin:10px 0 2px;font-size:14px}details.audiodbg summary{cursor:pointer;padding:6px 0}details.audiodbg #audioDbgBody{line-height:1.5;padding:2px 0 6px}
+
+/* v9.20 drag-and-drop tiles: drag a bank tile into any gap of the answer line, move placed tiles, drag one back to the bank */
+#tiles .tile, #line .tile, #line .slot{touch-action:none}
+.tile-float{position:fixed;margin:0;z-index:95;pointer-events:none;will-change:transform;box-shadow:0 8px 18px rgba(0,0,0,.22),0 3px 0 var(--line);transform:scale(1.06)}
+#tiles .tile.lifted{color:transparent;background:var(--slot);border-color:var(--slot);box-shadow:none}
+#tiles .tile.lifted *{visibility:hidden}
+#line .tile.lifted-line{opacity:.3;border-style:dashed;box-shadow:none}
+.drop-caret{position:fixed;width:4px;border-radius:2px;background:var(--accent,#0f766e);z-index:90;pointer-events:none;box-shadow:0 0 0 2px var(--bg)}
+.answer-line .slot.drop-to{border-style:solid;border-color:var(--accent);background:var(--accent-soft);opacity:1;box-shadow:0 0 0 3px var(--accent-soft)}
+#tiles.drop-back{outline:2px dashed var(--accent);outline-offset:6px;border-radius:12px}
+body.tile-dragging,body.tile-dragging *{-webkit-user-select:none;user-select:none}

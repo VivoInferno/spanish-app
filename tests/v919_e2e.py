@@ -23,7 +23,7 @@ async def main():  # MAIN_START
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(300)
         s = await pg.evaluate("__app.state")
-        check(await pg.evaluate("__app.version") == 'v9.19' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'], 'v9.18-era data → v9.19 losslessly, version v9.19')
+        check(await pg.evaluate("__app.version") == 'v9.20' and s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'], 'v9.18-era data → v9.19 losslessly, version v9.20')
 
         word = await pg.evaluate("__app.content.units.find(u => u.id === 'u3').sentences.find(s => s.es.split(' ').length <= 9)")
         await pg.evaluate("__app.openStone('u3', 2)"); await pg.wait_for_selector('.card'); await pg.wait_for_timeout(200)

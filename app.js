@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.19'; // keep in sync with CACHE in sw.js (espanol-v9-18)
+  const APP_VERSION = 'v9.20'; // keep in sync with CACHE in sw.js (espanol-v9-18)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -680,6 +680,138 @@
         sync(null, true);
       } else ex.prefill = null;
     }
+    // ---------- v9.20 drag-and-drop: drag a bank tile into any gap of the answer line, drag a placed tile to another gap,
+    // drag a placed tile back to the bank (or anywhere off the answer line) to return it. Taps are unchanged.
+    // A drag starts only after the pointer moves ~8 px, so a tap (even a slightly shaky one) stays a tap, and holding still
+    // for 500 ms still opens the long-press "Not a priority" menu (a long-press that fired never turns into a drag).
+    const DRAG_PX = 8, DRAG_LIFT = 64; // the floating tile rides above the finger / pointer so the insertion caret stays visible
+    let dg = null, swallowClick = false;
+    const inLine = (x, y) => { const r = line.getBoundingClientRect(); return x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 14 && y <= r.bottom + 14; };
+    const layoutRect = el => { // rect without any running glide transform
+      const r = el.getBoundingClientRect(); let tx = 0, ty = 0;
+      try { const m = new DOMMatrixReadOnly(getComputedStyle(el).transform); tx = m.m41; ty = m.m42; } catch (e) { /* none */ }
+      return { left: r.left - tx, top: r.top - ty, right: r.right - tx, bottom: r.bottom - ty, width: r.width, height: r.height };
+    };
+    const caret = document.createElement('div'); caret.className = 'drop-caret'; caret.setAttribute('aria-hidden', 'true');
+    const clearMarks = () => { caret.remove(); line.querySelectorAll('.slot.drop-to').forEach(x => x.classList.remove('drop-to')); tiles.classList.remove('drop-back'); };
+    const showCaret = (x, top, h) => { caret.style.left = (x - 2) + 'px'; caret.style.top = (top - 2) + 'px'; caret.style.height = (h + 4) + 'px'; if (!caret.parentNode) document.body.appendChild(caret); };
+    // normal mode: where among the other placed tiles would it land? (tiles wrap into rows)
+    const gapAt = (x, y, items) => {
+      if (!items.length) { const r = line.getBoundingClientRect(); showCaret(r.left + 2, r.top + 8, 45); return 0; }
+      const rows = [];
+      items.forEach((it, n) => { const row = rows.find(rw => Math.abs(rw.top - it.r.top) < it.r.height / 2); if (row) row.items.push(Object.assign({ n }, it)); else rows.push({ top: it.r.top, items: [Object.assign({ n }, it)] }); });
+      let row = rows[0], best = Infinity;
+      rows.forEach(rw => { const top = rw.items[0].r.top, bot = top + rw.items[0].r.height; const d = y < top ? top - y : y > bot ? y - bot : 0; if (d < best) { best = d; row = rw; } });
+      const its = row.items; let idx = its.length;
+      for (let n = 0; n < its.length; n++) { if (x < (its[n].r.left + its[n].r.right) / 2) { idx = n; break; } }
+      if (idx < its.length) { const it = its[idx]; showCaret(it.r.left - 5, it.r.top, it.r.height); return it.n; }
+      const last = its[its.length - 1]; showCaret(last.r.right + 5, last.r.top, last.r.height); return last.n + 1;
+    };
+    // retry mode (fixed slots): which blank would take it? Blanks are fixed positions, so dropping between locked words fills
+    // the blank nearest that spot. Locked words never move. A blank already holding an unlocked tile can be replaced / swapped.
+    const blankAt = (x, y, k) => {
+      line.querySelectorAll('.slot.drop-to').forEach(s => s.classList.remove('drop-to'));
+      const cands = [];
+      ex.slots.forEach((v, i) => {
+        if (v === k) return;
+        if (v == null) { if (slotEls[i]) cands.push({ i, r: layoutRect(slotEls[i]) }); }
+        else if (!(ex.locked && ex.locked.has(v)) && lineEls.get(v)) cands.push({ i, r: layoutRect(lineEls.get(v)) });
+      });
+      if (!cands.length) return null;
+      let best = null, bd = Infinity;
+      cands.forEach(c => { const cx = (c.r.left + c.r.right) / 2, cy = (c.r.top + c.r.bottom) / 2; const d = Math.hypot(x - cx, (y - cy) * 1.5); if (d < bd) { bd = d; best = c; } });
+      if (ex.slots[best.i] == null) slotEls[best.i].classList.add('drop-to'); else showCaret(best.r.left - 4, best.r.top, best.r.height);
+      return best.i;
+    };
+    const startDrag = () => {
+      dg.on = true;
+      clearTimeout(lp.timer); lp.timer = null; // a drag cancels the long-press timer
+      const r = dg.el.getBoundingClientRect();
+      
+      const fl = dg.el.cloneNode(true); fl.className = 'tile tile-float'; fl.removeAttribute('data-lp'); fl.removeAttribute('data-k'); fl.setAttribute('aria-hidden', 'true');
+      Object.assign(fl.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+      document.body.appendChild(fl); dg.fl = fl;
+      moveFloat(dg.x0, dg.y0);
+      document.body.classList.add('tile-dragging');
+      dg.el.classList.add(dg.from === 'bank' ? 'lifted' : 'lifted-line');
+      closeHint();
+      try { dg.el.setPointerCapture(dg.id); } catch (e) { /* fine */ }
+    };
+    const moveFloat = (x, y) => { dg.fl.style.left = (x - dg.fl.offsetWidth / 2) + 'px'; dg.fl.style.top = (y - DRAG_LIFT - dg.fl.offsetHeight) + 'px'; }; // sits just above the finger
+    const onDown = e => {
+      if (dg || isLocked() || (e.button != null && e.button > 0) || e.isPrimary === false) return;
+      swallowClick = false;
+      const t = e.target.closest && e.target.closest('.tile[data-k]'); if (!t) return;
+      const k = +t.dataset.k, fromLine = !!t.closest('#line');
+      if (fromLine) { if (!ex.order.includes(k) || (ex.locked && ex.locked.has(k))) return; }
+      else if (ex.order.includes(k) || t.classList.contains('used')) return;
+      dg = { id: e.pointerId, el: t, k, from: fromLine ? 'line' : 'bank', x0: e.clientX, y0: e.clientY, on: false, touch: e.pointerType !== 'mouse', target: null };
+    };
+    const onMove = e => {
+      if (!dg || e.pointerId !== dg.id) return;
+      if (!dg.on) {
+        if (lp.fired || document.querySelector('.wmenu-backdrop')) { dg = null; return; } // long-press won: no drag
+        if (Math.hypot(e.clientX - dg.x0, e.clientY - dg.y0) < DRAG_PX) return;
+        startDrag();
+      }
+      if (e.cancelable) e.preventDefault();
+      moveFloat(e.clientX, e.clientY);
+      clearMarks(); dg.target = null;
+      const x = e.clientX, y = e.clientY; // aim with the finger / pointer; the floating tile floats just above it
+      // over the answer line? a bank tile counts when the lifted tile is over it; a placed tile counts while the finger is still over it
+      const fr = dg.fl.getBoundingClientRect(), lr = line.getBoundingClientRect();
+      const tileOver = fr.bottom > lr.top - 14 && fr.top < lr.bottom + 14 && fr.right > lr.left - 12 && fr.left < lr.right + 12; // the dragged tile itself overlaps the line
+      const br = tiles.getBoundingClientRect(), py = e.clientY;
+      const ptrBank = e.clientX >= br.left - 10 && e.clientX <= br.right + 10 && py >= br.top - 6 && py <= br.bottom + 10; // finger / pointer is on the bank
+      const over = dg.from === 'line' ? (!ptrBank && (tileOver || inLine(e.clientX, py))) : (inLine(x, y) || inLine(e.clientX, py));
+      if (over) {
+        if (ex.slots) { const i = blankAt(x, y, dg.k); if (i != null) dg.target = { kind: 'blank', i }; }
+        else dg.target = { kind: 'gap', i: gapAt(x, y, ex.order.filter(j => j !== dg.k).map(j => ({ j, r: layoutRect(lineEls.get(j)) }))) };
+      } else if (dg.from === 'line') { dg.target = { kind: 'back' }; tiles.classList.add('drop-back'); }
+    };
+    const finish = (e, cancelled) => {
+      if (!dg || (e && e.pointerId !== dg.id)) return;
+      const d = dg; dg = null;
+      if (!d.on) return;
+      swallowClick = true; setTimeout(() => { swallowClick = false; }, 400);
+      clearMarks(); document.body.classList.remove('tile-dragging');
+      const from = d.fl.getBoundingClientRect();
+      const drop = cancelled ? null : d.target;
+      let changed = null; // [k, adding]
+      if (drop && drop.kind === 'gap') {
+        const rest = ex.order.filter(j => j !== d.k), i = Math.max(0, Math.min(rest.length, drop.i));
+        const next = rest.slice(0, i).concat([d.k], rest.slice(i));
+        if (next.join() !== ex.order.join()) { ex.order = next; changed = [d.k, true]; }
+      } else if (drop && drop.kind === 'blank') {
+        const i = drop.i, cur = ex.slots[i], own = ex.slots.indexOf(d.k);
+        if (cur !== d.k) {
+          if (own >= 0) { ex.slots[own] = cur; ex.slots[i] = d.k; } // move to another blank / swap two filled blanks
+          else ex.slots[i] = d.k; // from the bank; a tile already sitting in that blank goes back to the bank
+          ex.active = null; ex.order = ex.slots.filter(x => x != null); changed = [d.k, true];
+        }
+      } else if (drop && drop.kind === 'back') { take(d.k); changed = [d.k, false]; }
+      if (changed) sync(changed[0], changed[1]);
+      d.el.classList.remove('lifted', 'lifted-line');
+      // glide the floating copy to where the tile ended up, then reveal the real tile
+      const placed = ex.order.includes(d.k), real = placed ? lineEls.get(d.k) : bankEl(d.k);
+      if (real && real.getAnimations) real.getAnimations().forEach(a => a.cancel());
+      const to = real ? real.getBoundingClientRect() : null;
+      const land = () => { d.fl.remove(); if (real) real.style.visibility = ''; };
+      if (to && motion() && (Math.abs(to.left - from.left) > 1 || Math.abs(to.top - from.top) > 1)) {
+        if (placed) real.style.visibility = 'hidden';
+        const a = d.fl.animate([{ transform: 'none' }, { transform: 'translate(' + (to.left - from.left) + 'px,' + (to.top - from.top) + 'px)' }], { duration: 200, easing: EASE });
+        a.onfinish = a.oncancel = land;
+      } else land();
+    };
+    [tiles, line].forEach(c => { c.addEventListener('pointerdown', onDown); c.addEventListener('dragstart', e => e.preventDefault()); });
+    // document-level listeners are dropped as soon as this drill's answer line has left the page (next card)
+    const live = fn => function (e) { if (!line.isConnected) { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', pc); window.removeEventListener('click', ck, true); if (dg && dg.fl) dg.fl.remove(); dg = null; return; } fn(e); };
+    const mv = live(onMove), up = live(e => finish(e, false)), pc = live(e => finish(e, true));
+    const ck = live(e => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopImmediatePropagation(); } });
+    document.addEventListener('pointermove', mv, { passive: false });
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', pc);
+    window.addEventListener('click', ck, true);
     const read = () => { if (!ex.order.length) return null; const v = ex.order.map(k => ex.tiles[k]).join(' '); const full = Check.checkOrder(v, ex.answers, { lang: ex.opts.lang, typo: false }, ex.orders), res = full.result; return { v, res, full, ok: res === 'exact' || res === 'accent' || res === 'agree' }; }; // v9.6: other valid word orders count // v9.5: agreement slips count
     // v9.5 voice build: clear the answer, then glide the matched tiles in one after another (same FLIP glide as a tap)
     let placeT = [];
@@ -935,7 +1067,7 @@
     return { read, speech, first: () => ins[0], ins };
   }
   function renderExercise(entry, ex) {
-    closeHint(); document.querySelectorAll('.tile-ghost').forEach(n => n.remove());
+    closeHint(); document.querySelectorAll('.tile-ghost, .tile-float, .drop-caret').forEach(n => n.remove()); document.body.classList.remove('tile-dragging');
     let prompt = '';
     if (ex.listenPick) prompt = `<div class="listen"><button class="btn play" id="play">🔊 Play</button><button class="btn secondary" id="slow">🐢 Slow</button></div>`;
     else if (ex.kind === 'mc' && ex.pick) prompt = ex.bubbleEs ? bubble(ex.bubbleEs, 'es', ex.speakNow) : bubble(ex.bubbleEn, 'en');
@@ -1104,6 +1236,7 @@
   document.addEventListener('touchmove', e => {
     if (e.touches && e.touches.length > 1) return e.preventDefault();
     const t = e.target, m = t && t.closest ? t.closest('#app > main, .wmenu, .rule-modal, .sheet-scroll, #fb') : null;
+    if (document.body.classList.contains('tile-dragging')) { if (e.cancelable) e.preventDefault(); return; } // v9.20: no scrolling while a tile is dragged
     if (m && m.scrollHeight > m.clientHeight + 1) return; // genuinely scrollable inner area
     if (e.cancelable) e.preventDefault();
   }, { passive: false });
