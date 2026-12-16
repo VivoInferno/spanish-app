@@ -57,7 +57,7 @@ async def main():
                 await pg.goto(URL); await pg.wait_for_selector('.stone')
             else:
                 await pg.goto(URL); await pg.wait_for_selector('#go'); await pg.evaluate("s => __app.importBackup(s)", json.dumps(V5)); await pg.reload(); await pg.wait_for_selector('.stone')
-            check(await pg.evaluate("__app.version") == 'v9.21', f'[{mode}] app version is v9.5')
+            check(await pg.evaluate("__app.version") == 'v9.22', f'[{mode}] app version is v9.5')
             s = await pg.evaluate("__app.state"); stored = await pg.evaluate(f"JSON.parse(localStorage.getItem('{KEY}'))")
             keep = ['items', 'pstats', 'recent', 'parked', 'daily', 'streak', 'placementDone', 'placementSummary', 'sessions', 'created']
             check(all(s.get(k) == raw.get(k) for k in keep), f'[{mode}] SRS items ({len(raw["items"])}), stats, parked, daily history, streak unchanged')
@@ -98,7 +98,7 @@ async def main():
                 await pg.click('.stone.current'); await pg.wait_for_selector('.badge.new')
                 new_words = await pg.evaluate("[...document.querySelectorAll('.list .badge.new')].length")
                 note = await pg.inner_text('main')
-                check(new_words == 4 and 'practice examples' in note, f'ta1 intro flags {new_words} new words (v9.21: 4 per unit) and shows the illustrative-figures note')
+                check(new_words == 4 and 'practice examples' in note, f'ta1 intro flags {new_words} new words (v9.22: 4 per unit) and shows the illustrative-figures note')
                 await pg.click('#go')
                 while await pg.evaluate("!!__app.run"):
                     e = await pg.evaluate("__app.entry")

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v9.21'; // keep in sync with CACHE in sw.js (espanol-v9-18)
+  const APP_VERSION = 'v9.22'; // keep in sync with CACHE in sw.js (espanol-v9-18)
   const KEY = 'spanish-app-state-v1'; // unchanged since v1 — never rename
   const DAY = SRS.DAY;
   // v9.7: five stones per unit, in this order. `s` is the stone's storage slot: 0-3 are the original path.done[uid] booleans
@@ -1046,7 +1046,7 @@
       el.setAttribute('enterkeyhint', k === ins.length - 1 ? 'done' : 'next');
       el.addEventListener('keydown', e => {
         if (e.isComposing || e.keyCode === 229) return;
-        if (e.key === 'Enter') { e.preventDefault(); if (!go(1)) submit(); }
+        if (e.key === 'Enter') { e.preventDefault(); if (e.repeat || hkDown) return; hkDown = true; if (!go(1)) submit(); } // v9.22: a held Enter acts once
         else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); if (el.value.trim()) go(1); }
         else if (e.key === 'Backspace' && !el.value) { if (go(-1)) e.preventDefault(); }
       });
@@ -1175,7 +1175,7 @@
     inp.style.height = Math.min(h, max) + 'px'; inp.style.overflowY = h > max + 1 ? 'auto' : 'hidden';
   }
   function mountAnswerBox(inp, submit) {
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (e.repeat || hkDown) return; hkDown = true; submit(); } }); // v9.22: a held Enter acts once
     inp.addEventListener('input', () => {
       if (/[\r\n]/.test(inp.value)) { const p = inp.selectionStart, before = oneLine(inp.value.slice(0, p)).length; inp.value = oneLine(inp.value); try { inp.setSelectionRange(before, before); } catch (e) { /* ignore */ } }
       growBox(inp);
@@ -2507,5 +2507,37 @@
     speakPaused: () => speakPaused(), speakOk: () => speakOk(), cantSpeak: () => { const b = document.getElementById('cantSpeak'); if (b) b.click(); }, get voice() { return voice; }, get voice2() { return voice2; }, storyVoice: s => { const v = storyVoice(s); return v && { voice: v.voice && v.voice.name, pitch: v.pitch }; }, pickVoice: () => pickVoice(), gloss: w => gloss(w), pickExercise: (id, rev) => pickExercise(IDX.words[id], rev), unblockSpeech: () => unblockSpeech(), get micFails() { return micFails; }, get recActive() { return !!rec; }, get micOpen() { return micOpen; }, get speechBlocked() { return speechBlocked; }, normalize: raw => normalize(raw), keepFooterVisible: () => { kbWatch(); return kbScroll(); }, speakables: () => speakables(), speak: (t, slow, spk) => speak(t, slow, spk != null ? storyVoice(spk) : null), unitAudio: u => unitAudio(C.units[IDX.unitIdx[u]]), get recorded() { return useRecorded(); }, recStory: s => storyVoice(s) && storyVoice(s).rec, offlineAudio: () => offlineAudio(),
     syncWords: () => syncWords(S), get sync() { return Sync.status(); },
     tick: () => tick(), listenPaused: () => listenPaused(), cantListen: () => { const b = document.getElementById('cantListen'); if (b) b.click(); }, todayMinutes: () => Daily.minutesOn(S.daily, todayKey()), streakNow: () => Daily.current(S.streak, todayKey()) };
+  // ---------- v9.22: Enter / Return hotkey ----------
+  // Enter (PC, incl. the numeric keypad) and Return (iPhone keyboard) press the Continue button wherever one is showing: after-answer
+  // feedback, teaching / intro cards, rule cards, story steps, the Start card, and the end screens (Back to path / Path / Go to the path).
+  // On a drill whose Check is showing, Enter presses Check when it is enabled. One physical press acts once: key auto-repeat is ignored,
+  // and after a press acts, Enter is ignored until that key is released (so the press that checked can never also continue). IME composition (e.isComposing / keyCode 229) is left alone. The typing boxes keep their own Enter handling (retry
+  // blanks: Enter moves to the next blank, and only the last one checks, through the same Check path), so an Enter they already
+  // handled (defaultPrevented) is not handled again here. The iOS keyboard behaviour is unchanged: Check still blurs the input.
+  let hkDown = false;
+  const hkShown = b => !!b && !b.disabled && b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
+  function hkTarget() {
+    if (document.getElementById('ruleModal') || document.querySelector('.wmenu-backdrop')) return null; // a card / menu is open on top
+    const ft = app.querySelector(':scope > footer'); if (!ft) return null;
+    for (const id of ['next', 'go', 'home']) { const b = ft.querySelector('#' + id); if (b && b.classList.contains('primary') && b.getClientRects().length && !b.disabled) return b; }
+    const c = ft.querySelector('#check'); if (c && hkShown(c)) return c;
+    return null;
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.code !== 'NumpadEnter') return;
+    if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat || hkDown) { if (hkDown && e.target && e.target.closest && e.target.closest('#app')) e.preventDefault(); return; }
+    if (e.defaultPrevented) return; // the answer box / retry blanks already dealt with this Enter
+    const t = e.target;
+    if (t && t.closest && (t.closest('input, textarea, select') && !t.closest('#f, #fill'))) return; // settings fields keep their own keys
+    const ctl = t && t.closest ? t.closest('button, a, summary, label, [role=button]') : null;
+    if (ctl && ctl !== hkTarget()) return; // another focused control (speaker, Skip, an option…) keeps its own Enter
+    const b = hkTarget(); if (!b) return;
+    e.preventDefault(); hkDown = true;
+    b.click();
+  });
+  document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.code === 'NumpadEnter') hkDown = false; });
+  window.addEventListener('blur', () => { hkDown = false; });
+
   boot();
 })();

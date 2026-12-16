@@ -1,8 +1,8 @@
-"""v9.21: 4 new words per unit + Duolingo-gentle New words.
+"""v9.22: 4 new words per unit + Duolingo-gentle New words.
 - fresh progress: every unit introduces 4 new words in New words; the 5th word is taught gently at the start of Word practice.
 - lesson 1 (New words): each new word gets its teaching card before any drill on it, then recognition (3-choice pickers,
   listen-and-pick); no typing / flip / cloze / dictation / speaking of a new word; word-bank builds only in the second half; no grammar.
-- units already started / completed before v9.21 keep their 5 words; progress (items, path, daily, streak) is preserved.
+- units already started / completed before v9.22 keep their 5 words; progress (items, path, daily, streak) is preserved.
 Screenshot (WebKit iPhone 15): screens/v921-intro.png (first teaching card of a gentle New words lesson)."""
 import asyncio, json, sys, os, re
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'v8_e2e.py')).read().split('async def main')[0]
@@ -42,7 +42,7 @@ async def main():
         ctx = await new_ctx(b, p, None, sr=False, device=False)
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_selector('.stone, main.intro', timeout=15000); await pg.wait_for_timeout(500)
-        check(await pg.evaluate("__app.version") == 'v9.21', 'version v9.21')
+        check(await pg.evaluate("__app.version") == 'v9.22', 'version v9.22')
         plan = await pg.evaluate("__app.state.newPlan")
         units = await pg.evaluate("__app.content.sections.find(s => s.units).units")
         check(plan and all(plan.get(u) == 4 for u in units) and len(plan) == len(units), f'fresh progress: every unit is planned as a 4-word unit ({plan and set(plan.values())})')
@@ -114,7 +114,7 @@ async def main():
         check(not errs, f'no page errors {errs[:3]}')
         await ctx.close()
 
-        # ---------- 3. progress from before v9.21: completed / started units keep 5 words ----------
+        # ---------- 3. progress from before v9.22: completed / started units keep 5 words ----------
         V7 = strip_meta(json.load(open(FIX + 'v7-export.json')))
         V = dict(V7, settings=dict(V7['settings'], voice='', voice2='', voiceMode='recorded', anim=True)); V['schema'] = 5; V['speakPauseUntil'] = 0
         V['wordPractice'] = {'u1': 1, 'u2': 1, 'u3': 1}; V['wpMigrated'] = 1
@@ -123,7 +123,7 @@ async def main():
         await pg.goto(URL); await pg.wait_for_selector('.stone'); await pg.wait_for_timeout(500)
         s = await pg.evaluate("__app.state")
         check(s['items'] == V['items'] and s['path'] == V['path'] and s['daily'] == V['daily'] and s['streak'] == V['streak'],
-              'pre-v9.21 data → v9.21 losslessly (items, path, daily, streak)')
+              'pre-v9.22 data → v9.22 losslessly (items, path, daily, streak)')
         plan = s.get('newPlan') or {}
         started = [u for u in units if (V['path']['done'].get(u) and any(V['path']['done'][u])) or any(('w:' + w['id']) in V['items'] for w in await pg.evaluate(f"__app.content.units.find(x => x.id === '{u}').words"))]
         check(started and all(plan.get(u) == 5 for u in started), f'units already started/completed keep 5 words ({started} → {[plan.get(u) for u in started]})')
